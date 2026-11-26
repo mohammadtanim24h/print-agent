@@ -146,6 +146,7 @@ export function makeConfig(
         codepage: 'cp437',
         cut_default: 'partial',
         duplicate_policy: 'ask_operator',
+        unicode_raster: false,
         status_polling: 'off',
       },
     ],

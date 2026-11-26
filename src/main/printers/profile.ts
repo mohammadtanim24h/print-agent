@@ -114,7 +114,9 @@ export const PrinterCapabilitiesSchema = z.strictObject({
   /** Unicode raster fallback (bn/ja/ar-SA receipts): non-ASCII lines render
    *  as GS v 0 bit images from bundled OFL fonts. HARDWARE-DEPENDENT
    *  (printer-compatibility.md §6 R-VAL-1 — shaping fidelity unvalidated):
-   *  default false, and cloud config cannot enable it in v1 (config-apply). */
+   *  default false everywhere; cloud config can enable it ONLY explicitly
+   *  via §4 `unicode_raster` (emitted by the server only when enabled —
+   *  absent = off; config-apply maps it verbatim). */
   unicodeRaster: z.boolean().default(false),
 });
 export type PrinterCapabilities = z.output<typeof PrinterCapabilitiesSchema>;

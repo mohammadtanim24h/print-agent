@@ -292,10 +292,14 @@ Unicode raster fallback (agent printer capability `unicodeRaster`, default
 OFF): agents ≥ 0.1.3 can render non-ASCII text (bn/ja/ar-SA) by rasterizing
 affected lines with bundled OFL fonts into GS v 0 bit images; ASCII lines stay
 ESC/POS text (hybrid, per-line raster). The capability is per-printer, off by
-default, and stays off until hardware validation closes R-VAL-1 (shaping
-fidelity). With the capability off, non-ASCII text still fails with
-`text_not_encodable` as before. This is an agent-local rendering detail — the
-§2 payload contract is unchanged by it.
+default, and — as of 2026-11-26 — CLOUD-SETTABLE per printer via the
+`unicode_raster` §4 config field (additive; omitted when false, absent = off).
+Enabling a printer requires agents running the release whose strict config
+parser knows the key: an older agent rejects the whole config_update, so the
+agent release gates the server per §2 DEPLOY-ORDER. Hardware validation of
+shaping fidelity remains deferred to the physical-printer pass (R-VAL-1).
+With the capability off, non-ASCII text still fails with
+`text_not_encodable` as before. The §2 payload contract is unchanged by it.
 
 ## 3. Agent → server messages
 
@@ -444,6 +448,8 @@ stolen tokens; revocation is also enforced server-side on every REST call.
     "codepage": "cp437" | "cp850" | "utf8_double_byte" | "string",
     "cut_default": "partial",
     "duplicate_policy": "ask_operator" | "auto_reprint" | "never",
+    "unicode_raster": true, // additive 2026-11-26 — present ONLY when enabled;
+                            // omitted when false (absent = off, §7 note 19)
     "status_polling": "auto" | "off"
   } ] }
 ```
@@ -938,6 +944,22 @@ plane; an unpaired agent never dials.
      non-reprinted row) render exactly as before. The immutable-original
      design, terminal-state contract, delta-reprint baseline (note 15)
      and destination-override semantics (note 10) are unchanged.
+19. **Unicode raster fallback — cloud-settable per printer (2026-11-26; quick
+   261126-h9a)** — `printers.unicode_raster` (boolean, DB default false;
+   every existing row stays off) lets the dashboard enable the §2
+   `unicodeRaster` capability per printer. Write path: `POST/PATCH
+   /api/printers` accept `unicode_raster` (`nullable|boolean`, in the
+   rejectUnknown allowlist — non-boolean 422s); the dashboard resource
+   always serializes a concrete bool so the edit form round-trips.
+   **Emission policy:** the §4 `config_update.printers[]` entry carries
+   `unicode_raster: true` ONLY when enabled — the key is OMITTED when off
+   (absent = off), because the agent's strict config parser rejects any
+   unknown key (even `false`) and would drop the ENTIRE config on older
+   agents; omission mirrors §4's `fallback_printer_id` precedent and §5
+   rule 2 (additive optional = non-breaking). **Deploy gate:** enabling a
+   printer requires agents running the release that parses the key — the
+   agent release gates the server per §2 DEPLOY-ORDER. Hardware shaping
+   fidelity stays deferred to the physical-printer pass (R-VAL-1).
 
 ### 7.1 Credential & endpoint summary (agent implementers)
 
