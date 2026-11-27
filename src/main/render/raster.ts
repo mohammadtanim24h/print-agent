@@ -8,8 +8,17 @@
  * hardware-validation territory (R-VAL-1); this module guarantees the
  * pipeline: text → mono bitmap → GS v 0, bounded in size, deterministic
  * within an environment.
+ *
+ * Quality pipeline: text is drawn at SUPER_SAMPLE× the target dot size,
+ * sized by measured ink bounds (actualBoundingBoxAscent/Descent — never a
+ * line-height guess, so Bangla matras/descenders cannot clip), box-averaged
+ * down and 1-bit thresholded for sharp strokes. Emphasis 'bold'/'double'
+ * adds synthetic bold (stroke under fill); align 'center'/'right' offsets
+ * the ink inside a full-line bitmap so the printed image itself carries the
+ * alignment.
  */
-import { createCanvas, GlobalFonts, type Canvas } from '@napi-rs/canvas';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import type { Align, Emphasis } from './doc';
 
 export interface RasterBitmap {
   width: number;
@@ -48,11 +57,30 @@ export function packMonoToGsV0(bmp: RasterBitmap): Uint8Array {
 }
 
 export interface TextRasterizer {
-  rasterize(text: string, maxWidthDots: number, fontPx?: number): RasterBitmap;
+  rasterize(
+    text: string,
+    maxWidthDots: number,
+    fontPx?: number,
+    align?: Align,
+    emphasis?: Emphasis,
+  ): RasterBitmap;
 }
 
 const FONT_ALIAS = 'PrintAgentFallback';
 const registered = new Set<string>();
+
+/** Supersampling factor — text is drawn at 3× and box-averaged down. */
+const SUPER_SAMPLE = 3;
+/** Default output font size in dots (was 24 — thin/broken at 1-bit). */
+const DEFAULT_FONT_PX = 30;
+/** Shrink-to-fit floor in dots (legacy behavior). */
+const MIN_FONT_PX = 12;
+/** Anti-alias padding around the ink box, in supersampled pixels. */
+const PAD_SS = 2 * SUPER_SAMPLE;
+/** Synthetic-bold stroke width in output dots (scaled by SS when drawing). */
+const BOLD_STROKE_PX = 1.1;
+/** 1-bit threshold: mean luminance > 0.5 normalized is unprinted. */
+const INK_THRESHOLD = 127.5;
 
 export function createCanvasRasterizer(fontPaths: string[]): TextRasterizer | null {
   try {
@@ -65,23 +93,98 @@ export function createCanvasRasterizer(fontPaths: string[]): TextRasterizer | nu
       registered.add(p);
     }
     return {
-      rasterize(text, maxWidthDots, fontPx = 24) {
-        const lineH = Math.ceil(fontPx * 1.45);
-        const canvas = createCanvas(Math.max(1, maxWidthDots), lineH);
+      rasterize(text, maxWidthDots, fontPx = DEFAULT_FONT_PX, align = 'left', emphasis = 'none') {
+        // 1. Shrink-to-fit (legacy behavior), measured at the supersampled
+        //    size for precision.
+        const measureCtx = createCanvas(1, 1).getContext('2d');
+        let size = fontPx;
+        measureCtx.font = `${String(size * SUPER_SAMPLE)}px "${FONT_ALIAS}"`;
+        let metrics = measureCtx.measureText(text);
+        if (metrics.width / SUPER_SAMPLE > maxWidthDots) {
+          size = Math.max(
+            MIN_FONT_PX,
+            Math.floor((size * maxWidthDots * SUPER_SAMPLE) / metrics.width),
+          );
+          measureCtx.font = `${String(size * SUPER_SAMPLE)}px "${FONT_ALIAS}"`;
+          metrics = measureCtx.measureText(text);
+        }
+        // 2. Ink bounds drive the bitmap size (never a ceil(fontPx * 1.45)
+        //    line-height guess): this is what stops Bangla matras and
+        //    descenders from clipping at the top/bottom edges. Fallbacks
+        //    keep the path safe if a backend omits the metrics.
+        const ascent = metrics.actualBoundingBoxAscent;
+        const descent = metrics.actualBoundingBoxDescent;
+        const ascentSS =
+          typeof ascent === 'number' && ascent >= 0 ? ascent : size * SUPER_SAMPLE * 0.9;
+        const descentSS =
+          typeof descent === 'number' && descent >= 0 ? descent : size * SUPER_SAMPLE * 0.3;
+        // 3. Tight bitmap for left-aligned lines (smaller GS v 0 payloads);
+        //    full-line width for center/right so the ink offset below is
+        //    real — and consistent with printers that also position images
+        //    via ESC a (ink centered in the bitmap stays centered when the
+        //    bitmap itself is centered).
+        const measuredOut = metrics.width / SUPER_SAMPLE;
+        const bitmapWidth = Math.max(1, Math.min(maxWidthDots, Math.ceil(measuredOut)));
+        const lineWidth = align === 'left' ? bitmapWidth : Math.max(1, Math.floor(maxWidthDots));
+        // Height rounded up to a whole supersample multiple so the box
+        // downscale divides evenly; padding keeps anti-aliased edges alive.
+        const inkSpanSS = Math.ceil((ascentSS + descentSS) / SUPER_SAMPLE) * SUPER_SAMPLE;
+        const canvasW = lineWidth * SUPER_SAMPLE;
+        const canvasH = inkSpanSS + 2 * PAD_SS;
+        const canvas = createCanvas(canvasW, canvasH);
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = 'white';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillRect(0, 0, canvasW, canvasH);
+        ctx.font = `${String(size * SUPER_SAMPLE)}px "${FONT_ALIAS}"`;
+        ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = 'black';
-        ctx.textBaseline = 'top';
-        let size = fontPx;
-        ctx.font = `${String(size)}px "${FONT_ALIAS}"`;
-        const measured = ctx.measureText(text).width;
-        if (measured > maxWidthDots) {
-          size = Math.max(12, Math.floor((size * maxWidthDots) / measured));
-          ctx.font = `${String(size)}px "${FONT_ALIAS}"`;
+        const baselineY = Math.ceil(ascentSS) + PAD_SS;
+        // 4. Alignment offsets the ink inside the bitmap (writeText
+        //    forwards align — the old path dropped it).
+        const x =
+          align === 'center'
+            ? Math.max(0, (canvasW - metrics.width) / 2)
+            : align === 'right'
+              ? Math.max(0, canvasW - metrics.width)
+              : 0;
+        // 5. Synthetic bold replaces the thin/broken 1-bit strokes under
+        //    emphasis ('double' implies bold in ESC/POS; 'reverse' is not
+        //    representable in this bitmap path and keeps plain weight).
+        if (emphasis === 'bold' || emphasis === 'double') {
+          ctx.lineWidth = BOLD_STROKE_PX * SUPER_SAMPLE;
+          ctx.lineJoin = 'round';
+          ctx.strokeText(text, x, baselineY);
         }
-        ctx.fillText(text, 0, 0);
-        return bitmapFromCanvas(canvas);
+        ctx.fillText(text, x, baselineY);
+        // 6. Box-average the luminance over each SS×SS block, then
+        //    1-bit threshold: mean > 0.5 normalized maps to white
+        //    (unprinted). Bit 1 = black dot (packMonoToGsV0 convention).
+        //    The canvas is pre-filled white, so alpha is 255 everywhere and
+        //    luminance alone decides.
+        const { data: rgba } = ctx.getImageData(0, 0, canvasW, canvasH);
+        const outH = canvasH / SUPER_SAMPLE;
+        const rowBytes = Math.ceil(lineWidth / 8);
+        const out = new Uint8Array(rowBytes * outH);
+        for (let oy = 0; oy < outH; oy++) {
+          for (let ox = 0; ox < lineWidth; ox++) {
+            let sum = 0;
+            for (let dy = 0; dy < SUPER_SAMPLE; dy++) {
+              const rowBase = (oy * SUPER_SAMPLE + dy) * canvasW;
+              for (let dx = 0; dx < SUPER_SAMPLE; dx++) {
+                const idx = (rowBase + ox * SUPER_SAMPLE + dx) * 4;
+                const r = rgba[idx] ?? 255;
+                const g = rgba[idx + 1] ?? 255;
+                const b = rgba[idx + 2] ?? 255;
+                sum += r * 0.299 + g * 0.587 + b * 0.114;
+              }
+            }
+            if (sum / (SUPER_SAMPLE * SUPER_SAMPLE) <= INK_THRESHOLD) {
+              const byteIdx = oy * rowBytes + (ox >> 3);
+              out[byteIdx] = (out[byteIdx] ?? 0) | (0x80 >> (ox & 7));
+            }
+          }
+        }
+        return { width: lineWidth, height: outH, data: out };
       },
     };
   } catch {
@@ -89,28 +192,4 @@ export function createCanvasRasterizer(fontPaths: string[]): TextRasterizer | nu
     // (render fails with text_not_encodable rather than printing mojibake).
     return null;
   }
-}
-
-function bitmapFromCanvas(canvas: Canvas): RasterBitmap {
-  const ctx = canvas.getContext('2d');
-  const { data: rgba, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const rowBytes = Math.ceil(width / 8);
-  const out = new Uint8Array(rowBytes * height);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      const luminance =
-        (rgba[idx] ?? 255) * 0.299 +
-        (rgba[idx + 1] ?? 255) * 0.587 +
-        (rgba[idx + 2] ?? 255) * 0.114;
-      const alpha = rgba[idx + 3] ?? 0;
-      // Black text on a white fill: alpha is 255 everywhere, the luminance
-      // test alone decides pixels; the alpha guard is belt-and-braces.
-      if (alpha > 0 && luminance < 128) {
-        const byteIdx = y * rowBytes + (x >> 3);
-        out[byteIdx] = (out[byteIdx] ?? 0) | (0x80 >> (x & 7));
-      }
-    }
-  }
-  return { width, height, data: out };
 }

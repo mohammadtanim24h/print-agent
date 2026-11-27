@@ -88,7 +88,12 @@ export function writeText(ctx: RenderContext, s: string, align: Align, emphasis:
     return;
   }
   if (ctx.raster) {
-    ctx.enc.raster(ctx.raster.rasterize(s, ctx.profile.printableDots));
+    ctx.enc.raster(
+      // Align and emphasis flow into the bitmap itself (the old path
+      // dropped them for rasterized lines): align offsets the ink inside
+      // the image, emphasis 'bold'/'double' applies synthetic bold.
+      ctx.raster.rasterize(s, ctx.profile.printableDots, undefined, align, emphasis),
+    );
     ctx.enc.newline();
     ctx.summary.rasterizedLines += 1;
     return;

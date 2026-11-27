@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createCanvasRasterizer, packMonoToGsV0 } from '../src/main/render/raster';
+import {
+  createCanvasRasterizer,
+  packMonoToGsV0,
+  type RasterBitmap,
+} from '../src/main/render/raster';
 import { renderDoc } from '../src/main/render/render';
 import { resolve } from 'node:path';
 import { decodeEscpos } from './helpers/escpos-decode';
@@ -16,6 +20,40 @@ const FONTS = [
 function must<T>(value: T | null): T {
   if (value === null) throw new Error('unexpected null');
   return value;
+}
+
+function rowBytesOf(bmp: RasterBitmap): number {
+  return Math.ceil(bmp.width / 8);
+}
+
+function isRowBlank(bmp: RasterBitmap, y: number): boolean {
+  const rowBytes = rowBytesOf(bmp);
+  const start = y * rowBytes;
+  return bmp.data.slice(start, start + rowBytes).every((b) => b === 0);
+}
+
+/** First x column containing any printed dot (width when blank). */
+function leftmostInkColumn(bmp: RasterBitmap): number {
+  const rowBytes = rowBytesOf(bmp);
+  for (let x = 0; x < bmp.width; x++) {
+    for (let y = 0; y < bmp.height; y++) {
+      const byte = bmp.data[y * rowBytes + (x >> 3)] ?? 0;
+      if ((byte & (0x80 >> (x & 7))) !== 0) return x;
+    }
+  }
+  return bmp.width;
+}
+
+function countBits(bmp: RasterBitmap): number {
+  let n = 0;
+  for (const b of bmp.data) {
+    let v = b;
+    while (v !== 0) {
+      n += v & 1;
+      v >>= 1;
+    }
+  }
+  return n;
 }
 
 describe('createCanvasRasterizer', () => {
@@ -59,6 +97,46 @@ describe('createCanvasRasterizer', () => {
 
   it('returns null when a font path is unusable (caller decides policy)', () => {
     expect(createCanvasRasterizer(['Z:/definitely/not/a/font.ttf'])).toBeNull();
+  });
+
+  it('keeps Bangla matras and descenders inside the bitmap (no top/bottom clipping)', () => {
+    // Regression for the old ceil(fontPx * 1.45) line-height sizing: ink
+    // touched both bitmap edges and clipped. reph (র্) rises above the
+    // cap line, ী/ূ matras hang tall/below, য/ঞ carry descenders — the
+    // ink-bounds sizing must leave the first and last rows blank.
+    const r = must(createCanvasRasterizer([FONT]));
+    const text = 'র্ক্ষ ঈূ যূ ঞ্ঞ প্রৌ';
+    const bmp = r.rasterize(text, 576);
+    expect(bmp.data.some((b) => b !== 0)).toBe(true);
+    expect(isRowBlank(bmp, 0), 'top padding row must be blank').toBe(true);
+    expect(isRowBlank(bmp, bmp.height - 1), 'bottom padding row must be blank').toBe(true);
+  });
+
+  it('honors alignment: left < center < right ink origin at the same maxWidth', () => {
+    const r = must(createCanvasRasterizer([FONT]));
+    const text = 'রসিদ মেজাজ';
+    const left = r.rasterize(text, 576, undefined, 'left');
+    const center = r.rasterize(text, 576, undefined, 'center');
+    const right = r.rasterize(text, 576, undefined, 'right');
+    for (const [name, bmp] of [
+      ['left', left],
+      ['center', center],
+      ['right', right],
+    ] as const) {
+      expect(bmp.width, name).toBeLessThanOrEqual(576);
+      expect(bmp.data.some((b) => b !== 0), name).toBe(true);
+    }
+    expect(leftmostInkColumn(center)).toBeGreaterThan(leftmostInkColumn(left));
+    expect(leftmostInkColumn(right)).toBeGreaterThan(leftmostInkColumn(center));
+  });
+
+  it('synthetic bold prints heavier strokes under bold emphasis (deterministic)', () => {
+    const r = must(createCanvasRasterizer([FONT]));
+    const text = 'চা ২ কাপ';
+    const regular = r.rasterize(text, 576, undefined, 'left', 'none');
+    expect(regular).toEqual(r.rasterize(text, 576, undefined, 'left', 'none'));
+    const bold = r.rasterize(text, 576, undefined, 'left', 'bold');
+    expect(countBits(bold)).toBeGreaterThan(countBits(regular));
   });
 });
 
