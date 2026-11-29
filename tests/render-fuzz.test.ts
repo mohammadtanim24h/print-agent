@@ -20,7 +20,7 @@ const POOL = [
   'Coffee',
   'প্রিন্ট',
   'キッチン',
-  'المجموع الكلي', // ar-SA (RECEIPT_LOCALE) — exercises the non-ASCII error path
+  'المجموع الكلي', // Arabic user data — exercises the non-ASCII error path
   '🙂🎉',
   '\u200b\u200e', // zero-width marks
   'a\tb',

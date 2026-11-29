@@ -168,12 +168,9 @@ Hard limits (bytes, UTF-8): `lines` ≤ 200, total payload ≤ 32 KiB. Amounts a
 minor units (cents) — no floats. ALL string caps in this schema are UTF-8 BYTES, not
 characters (the agent schemas measure `Buffer.byteLength`), and the server clamps
 byte-safely — never splitting a multi-byte sequence, never trailing a dangling
-combining mark (quick 261125-rxb). Pre-cap-raise agents reject oversized localized
-strings with `rejected{code:"invalid_doc"}` — measured localized content against the
-old caps: bn/ja/ar-SA `order_time` up to 45 B vs 32, bn totals labels up to 54 B vs
-24, bn delta chrome 82 B and footer lines 89 B vs 48 — so at an un-upgraded device
-EVERY print fails at a bn/ja/ar-SA deployment (T-RXB-02), which is why the cap raise
-carries the single combined agent-release DEPLOY-ORDER below. Text fields are
+combining mark (quick 261125-rxb). Pre-cap-raise agents reject any over-cap string
+with `rejected{code:"invalid_doc"}` — which is why the cap raise carries the single
+combined agent-release DEPLOY-ORDER below. Text fields are
 printable text only; the renderer strips/escapes any bytes in `0x00–0x1F` and `0x7F`
 before ESC/POS encoding (T2).
 
@@ -219,59 +216,34 @@ emitting the raised-cap strings or the `currency` key ships:
       (referenced, not re-opened): the `header.phone` render and the
       emphasis 'reverse' enum value.
 Pre-raise agents reject the new content with
-`rejected{code:"invalid_doc"}` — oversized localized strings (hard
+`rejected{code:"invalid_doc"}` — over-cap strings (hard
 limits above), the unknown totals `currency` key (strict schema), and
 strict-enum/strict-schema rejections for 'reverse' and `phone`.
 
 RECEIPT FOOTER (quick 261125-myz): full customer receipts carry 1-2
 customer footer lines in `footer.text_lines` (env
-`RECEIPT_FOOTER_LINE1` / `RECEIPT_FOOTER_LINE2`, defaults follow the
-deployment's RECEIPT LOCALE below — explicit env overrides always win
+`RECEIPT_FOOTER_LINE1` / `RECEIPT_FOOTER_LINE2`, fixed English defaults —
+explicit env overrides always win
 verbatim, blank values omitted, each control-byte-stripped and clamped
 to string<=96 UTF-8 BYTES, raised in quick 261125-rxb); existing agents
 render these verbatim — no NEW agent feature, but the raised cap rides
 the single combined agent-release DEPLOY-ORDER (CURRENCY + CAPS note
 above: pre-cap-raise agents reject lines over the old 48). Kitchen/bar/
 station tickets keep their empty footer shell and delta tickets keep
-their delta footer chrome.
+their delta footer chrome. All server-emitted paper strings (totals
+labels, `meta.order_time`, the delta footer chrome + printed-at stamp,
+footer defaults) are FIXED ENGLISH — receipt localization was removed
+2026-11-29 (the ESC/POS agent cannot encode non-English scripts, so
+localized strings shipped as unprintable `text_not_encodable`); the
+`meta.title` doc-type identifiers and delta section banners were always
+fixed English chrome.
 
-RECEIPT LOCALE (quick 261125-pol): receipt/ticket label strings (totals
-labels), `meta.order_time`, the delta footer chrome + printed-at stamp,
-and the receipt footer defaults are deployment-LOCALIZED payload
-content, driven by the REQUIRED per-deployment env `RECEIPT_LOCALE` —
-accepted values exactly `en`, `bn`, `ja`, `ar-SA` (the web's accepted
-set), mirroring the web deployment's `VITE_LOCALE` so screens and
-printed receipts share one language. Boot hard-fails when the value is
-unset/blank/out-of-set — the app refuses to start on every entry point
-(HTTP, artisan, queue workers, the agent WSS daemon), same contract as
-`CURRENCY_CODE`; no locale fallback may ever be assumed. The agent
-renders these strings VERBATIM — the document-model schema above still
-types them as free-form (totals `label` string<=64, `order_time`
-string<=64, footer lines string<=96, no enum/whitelist). Quick
-261125-rxb amendment: the schema stays free-form and ONLY the numeric
-caps moved, but that move IS an agent change — the caps were raised
-(bn/ja/ar-SA localized content provably overflowed the old string<=24 /
-32 / 48 char-wise citations) and the cap-raise DEPLOY-ORDER (single
-combined agent-release gate, CURRENCY + CAPS note above) SUPERSEDES
-pol's earlier no-gate ruling. Dates
-localize month/meridiem names only: digits stay ASCII (latn) in every
-locale and ar-SA uses GREGORIAN Arabic months (never Hijri). Scope
-split: `meta.title` doc-type identifiers (RECEIPT / KITCHEN TICKET /
-BAR TICKET / STATION TICKET / KITCHEN ADDED / KITCHEN CHANGE / KITCHEN
-VOID) and the delta section banners remain fixed English chrome — they
-are doc-type identifiers with no dictionary equivalents. Receipt
-wording is shared with the web dictionaries (screens and printed
-receipts use identical translations); footer env overrides
-(`RECEIPT_FOOTER_LINE1/2`) always win verbatim — operator copy is never
-re-translated.
-
-Localized-string cap raise (additive 2026-11-25): three byte caps were
-RAISED to fit localized (RECEIPT_LOCALE en/bn/ja/ar-SA) server strings —
+Raised byte caps (additive 2026-11-25): three byte caps were RAISED —
 `meta.order_time` 32 → **64** bytes, totals `label` 24 → **64** bytes,
 `footer.text_lines` entries 48 → **96** bytes. All other caps are unchanged.
 
 > **DEPLOY-ORDER (operative gate):** that release is agent v0.1.3. No
-> servepro-api build that emits `currency`, localized labels/times/footers,
+> servepro-api build that emits `currency`
 > or any over-the-old-cap string may deploy to a restaurant with paired
 > devices until it is installed on EVERY paired device at that restaurant.
 > The strict agent schema rejects unknown keys and over-cap strings with
