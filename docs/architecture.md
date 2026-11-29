@@ -54,7 +54,7 @@ port on the cashier PC — not even on localhost — so nothing on the LAN can c
 | Schema validation        | `zod` 4.x at every trust boundary (WS messages, IPC, config files)                                                                                              | Hand-rolled validators (error-prone)                                                                                                         |
 | Socket                   | `ws` 8.x (MIT) client in main process                                                                                                                           | Browser WebSocket in renderer (breaks isolation)                                                                                             |
 | Packaging/update         | `electron-builder` 26.x only — unsigned NSIS, manual distribution, no updater (ADR-14)                                                                          | `@electron/forge` (equivalent viable); `electron-updater` (ADR-12 — superseded: an unsigned updater is forbidden)                            |
-| Images (logo/QR preview) | `@napi-rs/canvas` + `qrcode`                                                                                                                                    | `sharp` (heavier native deps), `node-canvas` (build friction)                                                                                |
+| Images (logo, R-VAL-9)   | deferred — no dependency chosen (the 2026 raster experiment was withdrawn, ADR-16)                                                                               | `sharp` (heavier native deps), `node-canvas` (build friction)                                                                                |
 | Virtual printer          | `escpos-emulator` (MIT, 2026): TCP :9100 + REST for assertions                                                                                                  | USB device emulation (not CI-feasible; optional Pi-Zero gadget for manual smoke tests)                                                       |
 | Logging                  | `electron-log` (MIT) structured + rotation                                                                                                                      | —                                                                                                                                            |
 
@@ -86,12 +86,12 @@ requires reaching into another module's internals.
 ### 3.3 `renderer`
 
 - Pure function: validated doc model (JSON) → ESC/POS command stream (Buffer) via
-  `node-thermal-printer`, plus a preview (raster via `@napi-rs/canvas`) for the local UI.
+  `node-thermal-printer`.
 - Doc version v1 only; unknown versions rejected upstream. Deterministic, unit-testable,
-  no I/O except reading logo assets from the local store.
+  no I/O.
 
 Implementation: `src/main/render/` — see `docs/render-pipeline.md` (module map,
-encodability policy, raster fallback design, diagnostic summary contract).
+encodability policy, diagnostic summary contract).
 
 ### 3.4 `transport-registry` + transports
 

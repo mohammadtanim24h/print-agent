@@ -13,7 +13,6 @@ export interface RenderProfile {
   charsPerLine: number;
   codepage: 'cp437' | 'cp850';
   capabilities: { cut: boolean; qrCode: boolean; barcode128: boolean };
-  rasterFallback: { enabled: boolean; fontPaths: string[] };
 }
 
 export const DEFAULT_80MM_PROFILE: RenderProfile = {
@@ -22,23 +21,12 @@ export const DEFAULT_80MM_PROFILE: RenderProfile = {
   charsPerLine: 48,
   codepage: 'cp437',
   capabilities: { cut: true, qrCode: true, barcode128: true },
-  rasterFallback: { enabled: false, fontPaths: [] },
 };
 
 /**
- * Maps the stored printer profile to the renderer view. `fontPaths` carries
- * the absolute bundled-font locations resolved by the caller (font-bundle.ts
- * — app paths live at the composition root, not here). Enabling the Unicode
- * raster fallback requires the printer's `unicodeRaster` capability
- * (HARDWARE-DEPENDENT: printer-compatibility.md §6 R-VAL-1 — shaping
- * fidelity unvalidated on real heads); when enabled but the fonts cannot
- * load, rendering fails with `text_not_encodable` rather than printing
- * mojibake (raster.ts).
+ * Maps the stored printer profile to the renderer view.
  */
-export function renderProfileFromPrinterConfig(
-  p: PrinterProfile,
-  fontPaths: readonly string[] = [],
-): RenderProfile {
+export function renderProfileFromPrinterConfig(p: PrinterProfile): RenderProfile {
   return {
     paperWidthMm: p.paperWidthMm,
     printableDots: p.printableDots,
@@ -49,8 +37,5 @@ export function renderProfileFromPrinterConfig(
       qrCode: p.capabilities.qrCode,
       barcode128: p.capabilities.barcode128,
     },
-    rasterFallback: p.capabilities.unicodeRaster
-      ? { enabled: true, fontPaths: [...fontPaths] }
-      : { enabled: false, fontPaths: [] },
   };
 }

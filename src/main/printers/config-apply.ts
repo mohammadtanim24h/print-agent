@@ -61,12 +61,6 @@ function toProfile(pc: PrinterConfig): PrinterProfile | { readonly error: string
       qrCode: true,
       barcode128: true,
       statusPolling: pc.status_polling === 'auto',
-      // §4 `unicode_raster` (additive 2026-11-26): cloud CAN enable the
-      // Unicode fallback, but only explicitly — the server emits the key
-      // only when enabled (absent = zod default false), default off
-      // everywhere (per printer). Shaping fidelity stays unvalidated on
-      // physical hardware (R-VAL-1).
-      unicodeRaster: pc.unicode_raster,
     },
     transport,
     station: pc.station,

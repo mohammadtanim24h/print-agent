@@ -11,10 +11,6 @@ export function makePrinterConfig(overrides: Partial<PrinterConfig> = {}): Print
     codepage: 'cp437',
     cut_default: 'partial',
     duplicate_policy: 'ask_operator',
-    // §4 additive 2026-11-26: the server omits this key when off — the zod
-    // output type carries it with the default here; the absent-key parse
-    // default is covered in config-apply.test.ts via ConfigUpdateSchema.
-    unicode_raster: false,
     status_polling: 'auto',
     ...overrides,
   };

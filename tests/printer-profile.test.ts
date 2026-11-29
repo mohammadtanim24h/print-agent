@@ -3,6 +3,7 @@ import {
   isApprovedEndpointHost,
   PrinterDraftSchema,
   PrinterProfileSchema,
+  type PrinterProfile,
 } from '../src/main/printers/profile';
 import { makeDraft, makeProfile } from './helpers/printers';
 
@@ -157,16 +158,14 @@ describe('profile schema: source tag + cloud-sourced fields', () => {
     expect(parsed.duplicatePolicy).toBeUndefined();
   });
 
-  it('defaults a missing capabilities.unicodeRaster to false (legacy file upgrade path)', () => {
-    const legacy = PrinterProfileSchema.parse({
-      ...makeProfile(),
-      capabilities: { cut: true, qrCode: false, barcode128: false, statusPolling: false },
+  it('rejects a capabilities block carrying an unknown capability key (strict legacy guard)', () => {
+    const legacy = makeProfile({
+      capabilities: {
+        cut: true, qrCode: false, barcode128: false, statusPolling: false,
+        legacyFlag: false,
+      } as unknown as PrinterProfile['capabilities'],
     });
-    expect(legacy.capabilities.unicodeRaster).toBe(false);
-    // Explicit enablement parses (local UI/config only — cloud never sends it).
-    expect(PrinterProfileSchema.safeParse(makeProfile({ capabilities: {
-      cut: true, qrCode: false, barcode128: false, statusPolling: false, unicodeRaster: true,
-    } })).success).toBe(true);
+    expect(PrinterProfileSchema.safeParse(legacy).success).toBe(false);
   });
 
   it('accepts a cloud-sourced profile with the cloud-only fields', () => {

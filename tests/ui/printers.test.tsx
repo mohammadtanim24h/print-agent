@@ -106,9 +106,9 @@ describe('PrintersScreen', () => {
     expect(within(dialog).getByDisplayValue('384')).toBeInTheDocument();
     expect(within(dialog).getByDisplayValue('32')).toBeInTheDocument();
 
-    // Capabilities: five checkboxes, toggled individually.
+    // Capabilities: four checkboxes, toggled individually.
     const checkboxes = within(dialog).getAllByRole('checkbox');
-    expect(checkboxes).toHaveLength(5);
+    expect(checkboxes).toHaveLength(4);
     expect(within(dialog).getByRole('checkbox', { name: /auto cut/i })).toBeChecked();
     await user.click(within(dialog).getByRole('checkbox', { name: /auto cut/i }));
     expect(within(dialog).getByRole('checkbox', { name: /auto cut/i })).not.toBeChecked();
@@ -216,7 +216,6 @@ describe('PrintersScreen', () => {
         qrCode: true,
         barcode128: false,
         statusPolling: false,
-        unicodeRaster: false,
       },
       transport: { kind: 'spooler_raw', windowsPrinterName: 'Star TSP143 (STR-001)' },
     });

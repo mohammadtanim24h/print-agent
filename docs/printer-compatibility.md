@@ -55,9 +55,9 @@ mechanism both wrong).
 | 2-byte UTF-8 mode (`FS &`)                | Yes                       | Yes      | Yes     | Unreliable                       | High → per-printer config   |
 
 **Policy:** the renderer emits the _conservative intersection_ by default
-(core text/emphasis/align/cut + model-2 QR + raster images), with per-printer config
+(core text/emphasis/align/cut + model-2 QR), with per-printer config
 opting into advanced features. Non-ASCII text without a configured codepage is
-rejected at render time rather than printed as mojibake.
+rejected at render time (`text_not_encodable`) rather than printed as mojibake.
 
 ## 5. Dependency choices & licenses (verified 2026-10-22, see `.research/dependency-research.md`)
 
@@ -78,11 +78,10 @@ updated whenever a dependency is added or bumped.
 
 1. **R-VAL-1 Codepage round-trip:** render sample receipts with accented/non-Latin
    restaurant names per codepage config on each real model; assert correct glyphs.
-   Agent ≥ 0.1.3 ships the Unicode raster fallback for this risk — non-ASCII lines
-   rasterize to GS v 0 bit images from bundled OFL fonts (Noto Sans Bengali /
-   Arabic / JP) — but it is OFF by default behind the per-printer `unicodeRaster`
-   capability until shaped bn/ja/ar-SA output is verified on real heads (bitmaps
-   must not be scaled, cropped, or dropped by the firmware's image path).
+   The agent deliberately ships native-codepage text only (the 2026-10/11 Unicode
+   raster-fallback experiment was withdrawn — ADR-16): text outside the active
+   codepage fails the job with `text_not_encodable` and stays reprintable, never
+   prints mojibake.
 2. **R-VAL-2 Cut command variants:** full/partial cut behavior and noise on generic
    OEM firmware; pick per-model defaults.
 3. **R-VAL-3 DLE EOT reality check:** which fleet models actually answer status polls

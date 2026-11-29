@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
 import { makeHarness, makeJob } from './helpers/job-engine-harness';
 import { makeDoc } from './helpers/render';
 import { FakeTransportRegistry } from './helpers/fake-transport';
@@ -101,45 +100,12 @@ describe('engine acks — printer status (C1)', () => {
   });
 });
 
-describe('engine execution — Unicode raster gate (R-VAL-1)', () => {
+describe('engine execution — non-encodable text fails the job (native codepage path)', () => {
   const BN_DOC = makeDoc({
     header: { restaurant_name: 'প্রিন্ট ক্যাফে', address_lines: ['12 Main St'] },
   });
-  const FONT = resolve(__dirname, '../assets/fonts/NotoSansBengali-Regular.ttf');
 
-  async function rasterPrinter(): Promise<{
-    h: ReturnType<typeof makeHarness> extends Promise<infer T> ? T : never;
-    transports: FakeTransportRegistry;
-  }> {
-    const transports = new FakeTransportRegistry();
-    const h = await makeHarness({ transports, fontPaths: [FONT] });
-    await h.printers.update(h.printerId, {
-      capabilities: {
-        cut: true,
-        qrCode: false,
-        barcode128: false,
-        statusPolling: false,
-        unicodeRaster: true,
-      },
-    });
-    return { h, transports };
-  }
-
-  it('rasterizes non-ASCII payload lines when the printer capability is on', async () => {
-    const { h, transports } = await rasterPrinter();
-    try {
-      h.engine.submit(makeJob(h.printerId, { payload: BN_DOC }));
-      await drained();
-      expect(h.acks.map((a) => a.status)).toContain('rendered');
-      const events = decodeEscpos(transports.get(h.printerId)?.writes[0] ?? new Uint8Array());
-      expect(events.some((e) => e.kind === 'image')).toBe(true); // GS v 0 bitmap
-      expect(events.some((e) => e.kind === 'text')).toBe(true); // ASCII stays text
-    } finally {
-      h.dispose();
-    }
-  });
-
-  it('fails the job with text_not_encodable when the capability is off', async () => {
+  it('fails the job with text_not_encodable for genuinely unencodable text', async () => {
     const h = await makeHarness({ transports: new FakeTransportRegistry() });
     try {
       h.engine.submit(makeJob(h.printerId, { payload: BN_DOC }));

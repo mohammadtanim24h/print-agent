@@ -34,7 +34,7 @@ describe('renderDoc dispatch + guards', () => {
     if (!r.ok) expect(r.error.code).toBe('payload_too_large');
   });
 
-  it('fails with text_not_encodable for non-ASCII when raster fallback is off', () => {
+  it('fails with text_not_encodable for non-ASCII text (native codepage path)', () => {
     const doc = makeDoc({ header: { restaurant_name: 'প্রিন্ট ক্যাফে', address_lines: [] } });
     const r = renderDoc('customer_receipt', doc, makeRenderProfile());
     expect(r.ok).toBe(false);

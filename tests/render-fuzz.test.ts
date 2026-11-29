@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
 import { EMPHASIS } from '../src/main/render/doc';
 import { MAX_OUTPUT_BYTES, renderDoc } from '../src/main/render/render';
-import { BUNDLED_FONT_FILES } from '../src/main/render/font-bundle';
 import { decodeEscpos } from './helpers/escpos-decode';
 import { makeDoc, makeRenderProfile } from './helpers/render';
 
@@ -22,7 +20,7 @@ const POOL = [
   'Coffee',
   'প্রিন্ট',
   'キッチン',
-  'المجموع الكلي', // ar-SA (RECEIPT_LOCALE) — exercises the Arabic bundled font
+  'المجموع الكلي', // ar-SA (RECEIPT_LOCALE) — exercises the non-ASCII error path
   '🙂🎉',
   '\u200b\u200e', // zero-width marks
   'a\tb',
@@ -30,10 +28,6 @@ const POOL = [
   '‮rtl‬', // bidi controls are 0x202E/0x200E — NOT C0, must pass through as text
   'A'.repeat(100),
 ];
-
-/** The real bundled fonts — the raster-enabled fuzz pass must exercise the
- *  shipping glyph pipeline, not a synthetic rasterizer. */
-const BUNDLED_FONTS = BUNDLED_FONT_FILES.map((f) => resolve(__dirname, '../assets/fonts', f));
 
 function mutate(rand: () => number, s: string): string {
   let out = s;
@@ -143,24 +137,17 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
       }
     }
 
-    // Third pass: identical generator, but with the Unicode raster fallback
-    // enabled against the real bundled fonts (bn/ar/ja). Non-ASCII that
-    // previously ended in text_not_encodable must now render (or only fail
-    // with the bounded-output cap), never crash, and keep C0 out of the
-    // stream.
+    // Third pass: identical generator with a profile whose capabilities are
+    // all off — mutated non-ASCII input must end in text_not_encodable (or a
+    // schema-level failure), never crash, and keep C0 out of the stream.
     for (let caseNo = 0; caseNo < 120; caseNo++) {
-      const where = `raster fuzz case ${String(caseNo)} (seed 42042)`;
+      const where = `no-fallback fuzz case ${String(caseNo)} (seed 42042)`;
       const { doc, profile } = buildCase();
-      const rasterProfile = makeRenderProfile({
-        ...profile,
-        rasterFallback: { enabled: true, fontPaths: BUNDLED_FONTS },
-      });
-      const result = renderDoc('customer_receipt', doc, rasterProfile);
+      const result = renderDoc('customer_receipt', doc, profile);
       if (!result.ok) {
         // Schema-level failures (invalid_doc/payload_too_large from mutated
-        // input) are orthogonal to the raster path; the raster-specific claim
-        // is that prior text_not_encodable outcomes now render or only fail
-        // on the bounded-output cap — never a crash.
+        // input) are orthogonal; the text-path claim is that every failure is
+        // typed and bounded — never a crash.
         expect(VALID_ERROR_CODES, where).toContain(result.error.code);
         continue;
       }
@@ -168,9 +155,6 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
       for (const event of decodeEscpos(result.bytes)) {
         if (event.kind === 'text') {
           expect(event.text, where).not.toMatch(/<0x(0[0-9a-f]|1[0-9a-f]|7f)>/);
-        }
-        if (event.kind === 'image') {
-          expect((event as { dataBytes: number }).dataBytes, where).toBeGreaterThan(0);
         }
       }
     }
@@ -188,7 +172,7 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
     const a = renderDoc('customer_receipt', doc1, makeRenderProfile());
     const b = renderDoc('customer_receipt', doc2, makeRenderProfile());
     // Determinism = same input → same result. The mutated text may legitimately
-    // be non-ASCII (→ text_not_encodable with raster fallback disabled), so the
+    // be non-ASCII (→ text_not_encodable on the native codepage path), so the
     // result is compared in full rather than requiring ok:true.
     expect(a.ok).toBe(b.ok);
     if (a.ok && b.ok) expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);

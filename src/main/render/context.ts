@@ -3,7 +3,6 @@ import type { EscposEncoder } from './encoder';
 import { RenderError } from './errors';
 import { splitTwoColumns, wrapText } from './layout';
 import type { RenderProfile } from './profile';
-import type { TextRasterizer } from './raster';
 import { isAsciiPrintable, sanitizeText } from './sanitize';
 
 /**
@@ -27,7 +26,6 @@ export interface RenderSummary {
   paperWidthMm: 58 | 80;
   codepage: 'cp437' | 'cp850';
   textLines: number;
-  rasterizedLines: number;
   controlCharsStripped: number;
   /** Echoed for the job engine — the renderer emits exactly one copy. */
   copies: number;
@@ -40,7 +38,6 @@ export interface RenderSummary {
 export interface RenderContext {
   enc: EscposEncoder;
   profile: RenderProfile;
-  raster: TextRasterizer | null;
   summary: RenderSummary;
 }
 
@@ -49,19 +46,16 @@ export function createContext(
   doc: DocV1,
   profile: RenderProfile,
   enc: EscposEncoder,
-  raster: TextRasterizer | null,
 ): RenderContext {
   return {
     enc,
     profile,
-    raster,
     summary: {
       docType,
       charsPerLine: profile.charsPerLine,
       paperWidthMm: profile.paperWidthMm,
       codepage: profile.codepage,
       textLines: 0,
-      rasterizedLines: 0,
       controlCharsStripped: 0,
       copies: doc.station_hints.copies ?? 1,
       cut: 'none',
@@ -73,9 +67,10 @@ export function createContext(
 }
 
 /**
- * The single text sink of both templates. ASCII goes out as text; anything
- * else is rasterized when the fallback is configured, or fails rendering —
- * it is never sent as raw UTF-8 (mojibake; R-VAL-1).
+ * The single text sink of both templates. Text goes out as native ESC/POS
+ * codepage-encoded text only; anything outside the printable-ASCII set of
+ * the active codepage fails rendering with `text_not_encodable` — it is
+ * never sent as raw UTF-8 (mojibake).
  */
 export function writeText(ctx: RenderContext, s: string, align: Align, emphasis: Emphasis): void {
   if (s === '') return;
@@ -87,20 +82,9 @@ export function writeText(ctx: RenderContext, s: string, align: Align, emphasis:
     ctx.summary.textLines += 1;
     return;
   }
-  if (ctx.raster) {
-    ctx.enc.raster(
-      // Align and emphasis flow into the bitmap itself (the old path
-      // dropped them for rasterized lines): align offsets the ink inside
-      // the image, emphasis 'bold'/'double' applies synthetic bold.
-      ctx.raster.rasterize(s, ctx.profile.printableDots, undefined, align, emphasis),
-    );
-    ctx.enc.newline();
-    ctx.summary.rasterizedLines += 1;
-    return;
-  }
   throw new RenderError(
     'text_not_encodable',
-    `text is not printable in codepage ${ctx.profile.codepage} and the raster fallback is disabled`,
+    `text is not printable in codepage ${ctx.profile.codepage}`,
     s.slice(0, 32),
   );
 }

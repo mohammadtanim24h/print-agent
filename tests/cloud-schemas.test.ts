@@ -174,31 +174,6 @@ describe('ConfigUpdateSchema', () => {
     });
     expect(ConfigUpdateSchema.safeParse(unknownField).success).toBe(false);
   });
-
-  it('defaults unicode_raster to false when the key is absent (§4 omitted-when-false)', () => {
-    // Additive 2026-11-26 (§7 note 19): the server emits unicode_raster
-    // ONLY when enabled, so pre-release server snapshots — which never
-    // carry the key — keep parsing.
-    const base = makeConfig(2);
-    const { unicode_raster: _omitted, ...printerWithoutFlag } = base.printers[0];
-    const parsed = ConfigUpdateSchema.parse(
-      makeConfigRaw(2, { printers: [printerWithoutFlag] }),
-    );
-    expect(parsed.printers[0]?.unicode_raster).toBe(false);
-  });
-
-  it('keeps an explicit unicode_raster true and rejects a non-boolean value', () => {
-    const base = makeConfig(2);
-    const explicit = ConfigUpdateSchema.parse(
-      makeConfigRaw(2, { printers: [{ ...base.printers[0], unicode_raster: true }] }),
-    );
-    expect(explicit.printers[0]?.unicode_raster).toBe(true);
-
-    const nonBoolean = makeConfigRaw(2, {
-      printers: [{ ...base.printers[0], unicode_raster: 'yes' }],
-    });
-    expect(ConfigUpdateSchema.safeParse(nonBoolean).success).toBe(false);
-  });
 });
 
 describe('parseServerMessage classification', () => {

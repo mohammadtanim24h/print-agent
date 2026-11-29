@@ -109,18 +109,6 @@ describe('ThermalPrinterEncoder', () => {
     expect(decodeEscpos(enc2.bytes())).toContainEqual({ kind: 'cut', full: false });
   });
 
-  it('raster() emits a GS v 0 bit image with a correct header', () => {
-    const enc = new ThermalPrinterEncoder(makeRenderProfile());
-    const rowBytes = 72; // 576 dots
-    enc.raster({ width: 576, height: 4, data: new Uint8Array(rowBytes * 4) });
-    const b = enc.bytes();
-    const idx = Buffer.from(b).indexOf(Buffer.from([0x1d, 0x76, 0x30, 0x00]));
-    expect(idx).toBeGreaterThan(0);
-    expect(b[idx + 4]).toBe(72); // xL
-    expect(b[idx + 5]).toBe(0); // xH
-    expect(b[idx + 6]).toBe(4); // yL
-  });
-
   it('emphasis transitions do not leak size state (double_height → bold)', () => {
     const enc = new ThermalPrinterEncoder(makeRenderProfile());
     enc.setEmphasis('double_height');

@@ -142,14 +142,20 @@ rejected, not ignored, within `data` payloads (envelope may gain additive fields
               "phone": "string<=24?", "tax_id": "string<=32?", "logo_asset_id": "uuid?" },
   "meta":   { "title": "KITCHEN" | "RECEIPT" | "string<=24",
               "order_ref": "string<=24", "created_at": "rfc3339",
-              "order_time": "string<=64 (server-formatted, REQUIRED)",
+              "order_time": "string<=64",
               "server_name": "string<=32?", "table": "string<=16?" },
   "lines": [ { "text": "string<=96", "qty": "number?", "unit_price": "integer-minor-units?",
                "note": "string<=64?", "emphasis": "none|bold|double_height|double|reverse",
                "align": "left|center|right" } ],
+               // 'reverse' (LINE-ONLY, additive 2026-11-22) renders as a
+               // white-on-black bar (GS B 1 + ESC E 1); totals stay
+               // none|bold. Agents older than print-agent commit 3167ff2
+               // reject emphasis 'reverse' with
+               // rejected{code:"invalid_doc"} (strict enum); its rollout
+               // rides the single combined agent-release DEPLOY-ORDER
+               // (quick 261125-rxb — CURRENCY + CAPS note below).
   "totals": [ { "label": "string<=64", "amount_minor": "integer",
-                "currency": "string<=8? (ISO 4217 code, e.g. \"BDT\")",
-                "emphasis": "none|bold" } ],
+                "emphasis": "none|bold", "currency": "string<=8?" } ],
   "payments": [ { "method": "string<=16", "amount_minor": "integer",
                   "change_minor": "integer?" } ],
   "footer": { "text_lines": ["string<=96"], "qr_data": "string<=512?",
@@ -177,29 +183,14 @@ and all numeric fields (`qty`, `unit_price`, `amount_minor`, `change_minor`) wit
 the safe-integer range (≤ 2^53−1). Payloads exceeding these are rejected with
 `rejected{code:"invalid_doc"}`.
 
-Line `emphasis` semantics (agent rendering, additive 2026-11-22): `reverse`
-prints the line as a white-on-black bar (GS B 1) combined with bold (ESC E 1)
-— pure reverse prints faint on many thermal heads — at normal size, and is
-the kitchen-delta void treatment: servers MUST put the verb in the line text
-(e.g. `"VOID 1x Grilled Chicken"`), not in a note. Every other emphasis value
-clears reverse (GS B 0); styles never leak across lines. Older agents reject
-`reverse` payloads with `rejected{code:"invalid_doc"}` (strict schema) —
-deploy updated agents before the server emits it.
-
-Header `phone` (additive 2026-11-25, DEPLOY-ORDER): the header gained
-optional `phone` (≤ 24 UTF-8 bytes, key omitted when absent). Customer
-receipts render it centered as `Tel: <phone>` between the address lines and
-the tax id; other stations accept and ignore it. Older agents reject `phone`
-payloads with `rejected{code:"invalid_doc"}` (strict schema) — deploy
-updated agents to every paired device BEFORE restaurants enable phone in
-their ServePro settings.
-
 Receipt totals labels (tax milestone): exclusive snapshots print
 `Subtotal` → `VAT x%` → bold `Total` (Total = subtotal + tax, what the
 customer paid); inclusive snapshots print bold `Total` → `VAT x% included`
-(informational); zero tax prints a single bold `Total`. The renderer
-iterates the labels verbatim (≤ 64 bytes, emphasis `none|bold`) with no
-label allowlist — free strings, never a whitelist.
+(informational); zero tax prints a single bold `Total`. Agents older than
+the phone-render commit reject the new `header.phone` key
+(`rejected{code:"invalid_doc"}` strict schema) — that pending
+rollout is absorbed into the single combined agent-release DEPLOY-ORDER
+(quick 261125-rxb — CURRENCY + CAPS note below).
 
 CURRENCY (quick 261125-myz; required/no-fallback amendment in quick
 261125-nk4): receipt totals entries carry the per-deployment ISO 4217
@@ -215,12 +206,6 @@ only: line items and payments never carry the key. The blank-value
 key-omit on the wire (contract rule: explicit nulls never hit the
 wire) survives only as a builder-level safety, never reachable in a
 booted app.
-
-Localized-string cap raise (additive 2026-11-25): three byte caps were
-RAISED to fit localized (RECEIPT_LOCALE en/bn/ja/ar-SA) server strings —
-`meta.order_time` 32 → **64** bytes, totals `label` 24 → **64** bytes,
-`footer.text_lines` entries 48 → **96** bytes. All other caps are unchanged.
-
 DEPLOY-ORDER — single combined agent-release gate (quick 261125-rxb,
 merging the currency gate with the raised byte caps and the
 already-pending agent items): ONE print-agent release must carry ALL of
@@ -237,14 +222,6 @@ Pre-raise agents reject the new content with
 `rejected{code:"invalid_doc"}` — oversized localized strings (hard
 limits above), the unknown totals `currency` key (strict schema), and
 strict-enum/strict-schema rejections for 'reverse' and `phone`.
-
-> **DEPLOY-ORDER (operative gate):** that release is agent v0.1.3. No
-> servepro-api build that emits `currency`, localized labels/times/footers,
-> or any over-the-old-cap string may deploy to a restaurant with paired
-> devices until it is installed on EVERY paired device at that restaurant.
-> The strict agent schema rejects unknown keys and over-cap strings with
-> `rejected{code:"invalid_doc"}` — a newer server against older agents
-> rejects ALL prints at that deployment.
 
 RECEIPT FOOTER (quick 261125-myz): full customer receipts carry 1-2
 customer footer lines in `footer.text_lines` (env
@@ -288,18 +265,18 @@ receipts use identical translations); footer env overrides
 (`RECEIPT_FOOTER_LINE1/2`) always win verbatim — operator copy is never
 re-translated.
 
-Unicode raster fallback (agent printer capability `unicodeRaster`, default
-OFF): agents ≥ 0.1.3 can render non-ASCII text (bn/ja/ar-SA) by rasterizing
-affected lines with bundled OFL fonts into GS v 0 bit images; ASCII lines stay
-ESC/POS text (hybrid, per-line raster). The capability is per-printer, off by
-default, and — as of 2026-11-26 — CLOUD-SETTABLE per printer via the
-`unicode_raster` §4 config field (additive; omitted when false, absent = off).
-Enabling a printer requires agents running the release whose strict config
-parser knows the key: an older agent rejects the whole config_update, so the
-agent release gates the server per §2 DEPLOY-ORDER. Hardware validation of
-shaping fidelity remains deferred to the physical-printer pass (R-VAL-1).
-With the capability off, non-ASCII text still fails with
-`text_not_encodable` as before. The §2 payload contract is unchanged by it.
+Localized-string cap raise (additive 2026-11-25): three byte caps were
+RAISED to fit localized (RECEIPT_LOCALE en/bn/ja/ar-SA) server strings —
+`meta.order_time` 32 → **64** bytes, totals `label` 24 → **64** bytes,
+`footer.text_lines` entries 48 → **96** bytes. All other caps are unchanged.
+
+> **DEPLOY-ORDER (operative gate):** that release is agent v0.1.3. No
+> servepro-api build that emits `currency`, localized labels/times/footers,
+> or any over-the-old-cap string may deploy to a restaurant with paired
+> devices until it is installed on EVERY paired device at that restaurant.
+> The strict agent schema rejects unknown keys and over-cap strings with
+> `rejected{code:"invalid_doc"}` — a newer server against older agents
+> rejects ALL prints at that deployment.
 
 ## 3. Agent → server messages
 
@@ -448,8 +425,6 @@ stolen tokens; revocation is also enforced server-side on every REST call.
     "codepage": "cp437" | "cp850" | "utf8_double_byte" | "string",
     "cut_default": "partial",
     "duplicate_policy": "ask_operator" | "auto_reprint" | "never",
-    "unicode_raster": true, // additive 2026-11-26 — present ONLY when enabled;
-                            // omitted when false (absent = off, §7 note 19)
     "status_polling": "auto" | "off"
   } ] }
 ```
@@ -506,10 +481,9 @@ cp437/cp850 (R-VAL-1).
   rejected > 8 bytes or unknown keys; raised caps (`order_time` 64, totals
   `label` 64, footer lines 96) accepted at-cap / rejected over-cap; renderer
   emits the `1,250.00 BDT`-style suffix when `currency` is present and is
-  byte-identical to the legacy layout when absent; Unicode raster: non-ASCII
-  lines → GS v 0 images and ASCII lines → text when the `unicodeRaster`
-  capability is on, `text_not_encodable` when off; zero-panic fuzz corpus
-  including bn/ar/ja strings (raster on and off).
+  byte-identical to the legacy layout when absent; non-encodable text fails
+  with `text_not_encodable`; zero-panic fuzz corpus including bn/ar/ja
+  strings.
 - WSS: upgrade with a valid token / with a bad token (4401 or 401 upgrade rejection) /
   job delivered over WSS == job delivered over the poll batch (idempotent by
   `job_id`+`attempt`, where `attempt` is the §2 envelope's delivery-attempt
@@ -672,20 +646,19 @@ plane; an unpaired agent never dials.
    - **Heartbeat parity:** socket §3.2 heartbeats upsert exactly what
      `POST /heartbeat` upserts (`last_seen_at`, `last_ip`,
      `agent_version`, `queue_depth`). Offline detection stays §7 note 7.
-   - **Printer health persistence (2026-11-20):** heartbeat
-     `printers[]` entries are persisted, superseding the earlier
-     "validated but NOT persisted" stance. Both ingestion paths — REST
-     `POST /heartbeat` and the `agent:ws:serve` daemon's socket
-     heartbeats — share `PrinterHealthService`, which writes
-     `last_health` + `last_health_at` onto the printer row for known
-     printers of the device's restaurant; unknown printer_ids and
-     health-less entries are silently ignored and never fail the
-     heartbeat. The dashboard `GET /api/printers` serialization derives
-     a SERVER-side staleness verdict `health_state`: the raw
-     `last_health` while `last_health_at` is within
-     `printing.heartbeat.stale_after` (90 s — the §7 note 7
+   - **Printer health persistence (2026-11-20):** heartbeat `printers[]`
+     entries are persisted, superseding the earlier stance that they were
+     validated but not stored: both ingestion paths (REST `POST
+     /heartbeat` and the `agent:ws:serve` daemon's socket heartbeats)
+     share `PrinterHealthService`, which writes `last_health` +
+     `last_health_at` onto the printer row for known printers of the
+     device's restaurant; unknown printer_ids and health-less entries are
+     silently ignored and never fail the heartbeat. The dashboard `GET
+     /api/printers` serialization derives a SERVER-side staleness verdict
+     `health_state` — the raw `last_health` while `last_health_at` is
+     within `printing.heartbeat.stale_after` (90 s, the §7 note 7
      device-offline threshold, config-referenced, never re-hardcoded),
-     otherwise the literal string `stale`; `null` when never reported.
+     otherwise the literal string `stale`, `null` when never reported.
      Dashboard clients must key badges off `health_state` and never
      compare timestamps themselves — a stored `ok` older than the
      threshold never reads as current.
@@ -944,22 +917,6 @@ plane; an unpaired agent never dials.
      non-reprinted row) render exactly as before. The immutable-original
      design, terminal-state contract, delta-reprint baseline (note 15)
      and destination-override semantics (note 10) are unchanged.
-19. **Unicode raster fallback — cloud-settable per printer (2026-11-26; quick
-   261126-h9a)** — `printers.unicode_raster` (boolean, DB default false;
-   every existing row stays off) lets the dashboard enable the §2
-   `unicodeRaster` capability per printer. Write path: `POST/PATCH
-   /api/printers` accept `unicode_raster` (`nullable|boolean`, in the
-   rejectUnknown allowlist — non-boolean 422s); the dashboard resource
-   always serializes a concrete bool so the edit form round-trips.
-   **Emission policy:** the §4 `config_update.printers[]` entry carries
-   `unicode_raster: true` ONLY when enabled — the key is OMITTED when off
-   (absent = off), because the agent's strict config parser rejects any
-   unknown key (even `false`) and would drop the ENTIRE config on older
-   agents; omission mirrors §4's `fallback_printer_id` precedent and §5
-   rule 2 (additive optional = non-breaking). **Deploy gate:** enabling a
-   printer requires agents running the release that parses the key — the
-   agent release gates the server per §2 DEPLOY-ORDER. Hardware shaping
-   fidelity stays deferred to the physical-printer pass (R-VAL-1).
 
 ### 7.1 Credential & endpoint summary (agent implementers)
 

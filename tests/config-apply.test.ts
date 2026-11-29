@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigUpdateSchema } from '../src/main/cloud-client/schemas';
 import { mapCloudPrinters } from '../src/main/printers/config-apply';
 import { makeConfigUpdate, makePrinterConfig } from './helpers/cloud-config';
 
@@ -22,9 +21,6 @@ describe('mapCloudPrinters', () => {
     expect(p.charsPerLine).toBe(48);
     expect(p.capabilities).toEqual({
       cut: true, qrCode: true, barcode128: true, statusPolling: true,
-      // §4 unicode_raster omitted when off (absent = default false) —
-      // cloud enables it only explicitly (R-VAL-1 unvalidated).
-      unicodeRaster: false,
     });
     expect(p.transport).toEqual({ kind: 'tcp_raw', host: '192.168.1.87', port: 9100 });
     // Cloud-only fields preserved for FR-14 / C1.
@@ -55,41 +51,6 @@ describe('mapCloudPrinters', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.printers[0]?.capabilities.statusPolling).toBe(false);
-  });
-
-  it('maps §4 unicode_raster true to capabilities.unicodeRaster true', () => {
-    const result = mapCloudPrinters(
-      makeConfigUpdate([makePrinterConfig({ unicode_raster: true })]),
-    );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.printers[0]?.capabilities.unicodeRaster).toBe(true);
-  });
-
-  it('defaults capabilities.unicodeRaster to false when unicode_raster is absent (zod default)', () => {
-    // The server omits the key when off — parse (production path:
-    // http-transport → ConfigUpdateSchema) supplies the default before
-    // config-apply ever sees the entry.
-    const { unicode_raster: _omitted, ...entryWithoutFlag } = makePrinterConfig();
-    const parsed = ConfigUpdateSchema.parse({
-      type: 'config_update',
-      config_version: 1,
-      printers: [entryWithoutFlag],
-    });
-    const result = mapCloudPrinters(parsed);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.printers[0]?.capabilities.unicodeRaster).toBe(false);
-  });
-
-  it('rejects a non-boolean unicode_raster (strict schema — whole config, all-or-nothing)', () => {
-    // Parse happens BEFORE mapCloudPrinters in production, so one bad entry
-    // rejects the entire config_update at parse — nothing is applied.
-    const bad = makeConfigUpdate([
-      makePrinterConfig({ unicode_raster: 'yes' as unknown as boolean }),
-      makePrinterConfig({ printer_id: '018f0000-0000-7000-8000-0000000000c2' }),
-    ]);
-    expect(ConfigUpdateSchema.safeParse(bad).success).toBe(false);
   });
 
   it('rejects a hostname host (no DNS in v1)', () => {

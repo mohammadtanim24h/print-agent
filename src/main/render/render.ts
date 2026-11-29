@@ -3,7 +3,6 @@ import { DOC_TYPES, DocV1Schema, PAYLOAD_MAX_BYTES } from './doc';
 import { ThermalPrinterEncoder } from './encoder';
 import { RenderError } from './errors';
 import { DEFAULT_80MM_PROFILE, type RenderProfile } from './profile';
-import { createCanvasRasterizer, type TextRasterizer } from './raster';
 import { renderKitchen } from './render-kitchen';
 import { renderReceipt } from './render-receipt';
 
@@ -24,7 +23,6 @@ export function renderDoc(
   docType: string,
   payload: unknown,
   profile: RenderProfile = DEFAULT_80MM_PROFILE,
-  deps: { rasterizer?: TextRasterizer | null } = {},
 ): RenderResult {
   try {
     if (!(DOC_TYPES as readonly string[]).includes(docType)) {
@@ -60,13 +58,8 @@ export function renderDoc(
       throw new RenderError('invalid_doc', 'payload failed doc model v1 validation', detail);
     }
     const doc = parsed.data;
-    const raster = profile.rasterFallback.enabled
-      ? deps.rasterizer !== undefined
-        ? deps.rasterizer
-        : createCanvasRasterizer(profile.rasterFallback.fontPaths)
-      : null;
     const enc = new ThermalPrinterEncoder(profile);
-    const ctx = createContext(docType, doc, profile, enc, raster);
+    const ctx = createContext(docType, doc, profile, enc);
     if (docType === 'customer_receipt') renderReceipt(doc, ctx);
     else renderKitchen(doc, ctx); // kitchen/bar/station share the ticket layout
     const bytes = enc.bytes();

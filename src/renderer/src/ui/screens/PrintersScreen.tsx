@@ -32,7 +32,6 @@ const emptyDraft: PrinterDraft = {
     qrCode: true,
     barcode128: false,
     statusPolling: false,
-    unicodeRaster: false,
   },
   transport: { kind: 'tcp_raw', host: '', port: 9100 },
 };
@@ -58,9 +57,6 @@ const CAPABILITIES: ReadonlyArray<{
   { key: 'qrCode', label: 'QR code' },
   { key: 'barcode128', label: 'Code128' },
   { key: 'statusPolling', label: 'Status polling' },
-  // R-VAL-1 (printer-compatibility.md §6): shaping fidelity on real hardware
-  // unvalidated — surface the experiment status to the operator.
-  { key: 'unicodeRaster', label: 'Unicode raster (beta)', hint: 'For Bangla/Arabic/Japanese text' },
 ];
 
 /** Keeps the previous value when a number input is momentarily empty/invalid.

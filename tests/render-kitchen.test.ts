@@ -168,7 +168,7 @@ describe('kitchen ticket template', () => {
     expect(lines.some((l) => l.includes('2x') && l.includes('Next'))).toBe(false);
   });
 
-  it('still honors text_not_encodable when raster is off (non-ASCII qty line)', () => {
+  it('still honors text_not_encodable for non-ASCII text (native codepage path, qty line)', () => {
     const doc = makeDoc({ lines: [{ text: 'প্রিন্ট', qty: 1, emphasis: 'none', align: 'left' }] });
     const r = renderDoc('kitchen_ticket', doc, makeRenderProfile());
     expect(r.ok).toBe(false);

@@ -1,8 +1,6 @@
 import { CharacterSet, PrinterTypes, ThermalPrinter } from 'node-thermal-printer';
 import type { Align, Emphasis } from './doc';
 import { sanitizeText } from './sanitize';
-import type { RasterBitmap } from './raster';
-import { packMonoToGsV0 } from './raster';
 import type { RenderProfile } from './profile';
 
 /**
@@ -58,7 +56,6 @@ export interface EscposEncoder {
   separator(width: number): void;
   qr(data: string): void;
   barcode128(data: string): void;
-  raster(bitmap: RasterBitmap): void;
   cutFull(): void;
   cutPartial(): void;
   readonly bytes: () => Uint8Array;
@@ -139,10 +136,6 @@ export class ThermalPrinterEncoder implements EscposEncoder {
   barcode128(data: string): void {
     // GS k function B, type 73 = CODE128, {B charset (verified in epson.js).
     this.printer.printBarcode(data, 73);
-  }
-
-  raster(bitmap: RasterBitmap): void {
-    this.printer.append(Buffer.from(packMonoToGsV0(bitmap)));
   }
 
   cutFull(): void {

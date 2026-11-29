@@ -114,11 +114,6 @@ export const PrinterConfigSchema = z.strictObject({
   codepage: bytes(24),
   cut_default: z.enum(['full', 'partial', 'none']),
   duplicate_policy: z.enum(['ask_operator', 'auto_reprint', 'never']),
-  // Additive 2026-11-26 (contract §4/§7 note 19): per-printer Unicode raster
-  // fallback. The server emits the key ONLY when enabled (omitted when false
-  // — absent = off), so pre-release snapshots keep parsing and an explicit
-  // value must be boolean; non-boolean rejects the whole config (strict).
-  unicode_raster: z.boolean().default(false),
   status_polling: z.enum(['auto', 'off']),
 });
 
