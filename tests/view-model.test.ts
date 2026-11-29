@@ -39,7 +39,6 @@ const profile: PrinterProfile = {
     qrCode: true,
     barcode128: false,
     statusPolling: false,
-    unicodeRaster: false,
   },
   transport: { kind: 'tcp_raw', host: '192.168.1.87', port: 9100 },
   source: 'local',
