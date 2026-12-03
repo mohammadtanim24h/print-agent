@@ -55,6 +55,40 @@ describe('ThermalPrinterEncoder', () => {
     expect(lastSize).toEqual({ kind: 'size', doubleWidth: false, doubleHeight: false });
   });
 
+  it('double_width emits ESC E 1 + GS ! 0x10 + GS B 0 as exactly one 9-byte append', () => {
+    const enc = new ThermalPrinterEncoder(makeRenderProfile());
+    enc.setEmphasis('double_width');
+    // Init prefix, then the full three-command entry in ONE append — the
+    // all-three-commands convention (no state leaks). GS ! width is bit 4:
+    // 0x10 doubles the WIDTH only (0x02 would set the HEIGHT multiplier and
+    // reintroduce the 974c1eb baseline lift).
+    expect([...enc.bytes()]).toEqual([
+      0x1b, 0x40, 0x1b, 0x74, 0x00, // ESC @ + ESC t 0 (cp437 init prefix)
+      0x1b, 0x45, 0x01, // ESC E 1 — bold bundles with the non-normal size
+      0x1d, 0x21, 0x10, // GS ! 0x10 — double WIDTH, NORMAL height
+      0x1d, 0x42, 0x00, // GS B 0
+    ]);
+    const events = decodeEscpos(enc.bytes());
+    expect(events).toContainEqual({ kind: 'size', doubleWidth: true, doubleHeight: false });
+    expect(events).toContainEqual({ kind: 'bold', on: true });
+  });
+
+  it('double_width transitions do not leak state (double_width → none)', () => {
+    const enc = new ThermalPrinterEncoder(makeRenderProfile());
+    enc.setEmphasis('double_width');
+    enc.setEmphasis('none');
+    const events = decodeEscpos(enc.bytes());
+    // The none entry must drop GS ! back to 0x00 and clear GS B — the new
+    // emphasis participates in the same no-leak convention as the rest.
+    const lastSize = events.filter((e) => e.kind === 'size').at(-1);
+    expect(lastSize).toEqual({ kind: 'size', doubleWidth: false, doubleHeight: false });
+    expect(events.filter((e) => e.kind === 'reverse').at(-1)).toEqual({
+      kind: 'reverse',
+      on: false,
+    });
+    expect(events.filter((e) => e.kind === 'bold').at(-1)).toEqual({ kind: 'bold', on: false });
+  });
+
   it('text() strips control chars as defense in depth and counts them', () => {
     const enc = new ThermalPrinterEncoder(makeRenderProfile());
     enc.text('A\x1bB');

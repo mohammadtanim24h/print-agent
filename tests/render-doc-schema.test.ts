@@ -73,7 +73,12 @@ describe('doc model v1 schema', () => {
     );
   });
 
-  it('rejects invalid emphasis/align and bad created_at', () => {
+  it('accepts the additive double_width emphasis and rejects invalid emphasis/align/bad created_at', () => {
+    // Additive widening (2026-12-03): width-only GS ! 0x02 — accepted payloads
+    // may carry it; the strict enum still rejects everything else.
+    expect(
+      DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'a', emphasis: 'double_width' }] })).success,
+    ).toBe(true);
     expect(
       DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'a', emphasis: 'italic' as never }] }))
         .success,

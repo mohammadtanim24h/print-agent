@@ -19,15 +19,19 @@ import type { RenderProfile } from './profile';
  * Styles as explicit command bytes (decoder-testable, deterministic). Every
  * entry sets ALL of ESC E (emphasis), GS ! (size) and GS B (reverse) so
  * transitions never leak state — e.g. double_height → bold must drop back to
- * normal size, anything → none/bold/double_height/double must clear reverse.
- * `reverse` = white-on-black bar (the POS void treatment); it carries bold
- * too (ESC E 1) because pure reverse prints faint on many thermal heads.
+ * normal size, anything → none/bold/double_height/double/double_width must
+ * clear reverse. `reverse` = white-on-black bar (the POS void treatment); it
+ * carries bold too (ESC E 1) because pure reverse prints faint on many
+ * thermal heads.
  */
 const EMPHASIS_BYTES: Record<Emphasis, readonly number[]> = {
   none: [0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00, 0x1d, 0x42, 0x00], // ESC E 0 + GS ! 0 + GS B 0
   bold: [0x1b, 0x45, 0x01, 0x1d, 0x21, 0x00, 0x1d, 0x42, 0x00], // ESC E 1 + GS ! 0 + GS B 0
   double_height: [0x1b, 0x45, 0x00, 0x1d, 0x21, 0x01, 0x1d, 0x42, 0x00], // GS ! 1 + GS B 0
   double: [0x1b, 0x45, 0x01, 0x1d, 0x21, 0x11, 0x1d, 0x42, 0x00], // ESC E 1 + GS ! 0x11 + GS B 0
+  // ESC E 1 + GS ! 0x10 (double WIDTH only — bit 4; same glyph height, so
+  // baseline-safe per the 974c1eb ruling) + GS B 0.
+  double_width: [0x1b, 0x45, 0x01, 0x1d, 0x21, 0x10, 0x1d, 0x42, 0x00],
   // ESC E 1 + GS ! 0 (normal size) + GS B 1 — reverse AND bold together.
   reverse: [0x1b, 0x45, 0x01, 0x1d, 0x21, 0x00, 0x1d, 0x42, 0x01],
 };
