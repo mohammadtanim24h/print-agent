@@ -190,10 +190,15 @@ rollout is absorbed into the single combined agent-release DEPLOY-ORDER
 (quick 261125-rxb — CURRENCY + CAPS note below).
 
 CURRENCY (quick 261125-myz; required/no-fallback amendment in quick
-261125-nk4): receipt totals entries carry the per-deployment ISO 4217
-code as the optional `currency` key (string<=8) on the wire; the agent
-renders it as a suffix beside each total ("250.00 BDT") — never a
-symbol (thermal-printer font safety). CURRENCY_CODE is a REQUIRED
+261125-nk4; presentation moved to line prices 2026-12-03): receipt
+totals entries carry the per-deployment ISO 4217 code as the optional
+`currency` key (string<=8) on the wire — never a symbol
+(thermal-printer font safety). The agent takes the FIRST totals entry
+carrying the key as the doc-wide code and renders it as a suffix beside
+each ITEM-LINE price ("250.00 BDT"); totals and payments rows render
+bare amounts (the code appears on every item line, so repeating it per
+total row adds width without information). Absent key → bare line
+prices, byte-identical to the legacy layout. CURRENCY_CODE is a REQUIRED
 deployment env variable with NO fallback value: a deployment that boots
 with it unset or blank fails at boot with an error naming the variable
 (HTTP, artisan, queue workers, and the agent WSS daemon all refuse to
@@ -449,11 +454,12 @@ cp437/cp850 (R-VAL-1).
 - Ack: all statuses / batch idempotency (same ack twice = same result server-side).
 - Pairing: expired code / reused code / rate limit.
 - Config: version regression ignored / invalid transport address rejected.
-- Doc schema (2026-11-25 additions): totals `currency` accepted ≤ 8 bytes /
-  rejected > 8 bytes or unknown keys; raised caps (`order_time` 64, totals
-  `label` 64, footer lines 96) accepted at-cap / rejected over-cap; renderer
-  emits the `1,250.00 BDT`-style suffix when `currency` is present and is
-  byte-identical to the legacy layout when absent; non-encodable text fails
+- Doc schema (2026-11-25 additions; presentation moved 2026-12-03): totals
+  `currency` accepted ≤ 8 bytes / rejected > 8 bytes or unknown keys; raised caps
+  (`order_time` 64, totals `label` 64, footer lines 96) accepted at-cap / rejected
+  over-cap; renderer emits the `250.00 BDT`-style suffix beside ITEM-LINE prices
+  when the totals carry `currency` and renders totals bare; absent `currency` is
+  byte-identical to the legacy layout; non-encodable text fails
   with `text_not_encodable`; zero-panic fuzz corpus including bn/ar/ja
   strings.
 - WSS: upgrade with a valid token / with a bad token (4401 or 401 upgrade rejection) /
