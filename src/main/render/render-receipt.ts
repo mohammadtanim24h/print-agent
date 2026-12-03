@@ -37,7 +37,9 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
   // numbers right-aligned in their column, prices right-aligned in theirs.
   // Columns are assembled manually — splitTwoColumns/wrapText collapse
   // multi-space runs, which would destroy the column padding.
-  const priceable = doc.lines.filter((l) => l.align === 'left' && l.unit_price !== undefined);
+  const priceable = doc.lines.filter(
+    (l): l is typeof l & { unit_price: number } => l.align === 'left' && l.unit_price !== undefined,
+  );
   const numWidth = Math.max(0, ...priceable.map((l) => (l.qty !== undefined ? formatQty(l.qty).length : 0)));
   const priceWidth = Math.max(0, ...priceable.map((l) => formatMinorUnits(l.unit_price).length));
   const itemIndent = numWidth + 3; // qty number column + " x " separator
@@ -87,8 +89,9 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
 
   for (const line of doc.lines) {
     const text = sanitizeText(line.text).text;
-    const inTable = line.align === 'left' && line.unit_price !== undefined;
-    if (inTable) {
+    // Direct condition (not an aliased boolean): TS narrows `unit_price`
+    // only through the in-place guard, not the extracted binding.
+    if (line.align === 'left' && line.unit_price !== undefined) {
       const qtyPrefix =
         line.qty !== undefined ? `${formatQty(line.qty).padStart(numWidth)} x ` : '';
       const price = formatMinorUnits(line.unit_price).padStart(priceWidth);
