@@ -145,8 +145,14 @@ rejected, not ignored, within `data` payloads (envelope may gain additive fields
               "order_time": "string<=64",
               "server_name": "string<=32?", "table": "string<=16?" },
   "lines": [ { "text": "string<=96", "qty": "number?", "unit_price": "integer-minor-units?",
-               "note": "string<=64?", "emphasis": "none|bold|double_height|double|reverse",
+               "note": "string<=64?", "emphasis": "none|bold|double_height|double|reverse|double_width",
                "align": "left|center|right" } ],
+               // 'double_width' (LINE-ONLY, additive 2026-12-03) = GS ! 0x10
+               // (bit 4: double WIDTH at the SAME glyph height — baseline-safe
+               // per the 974c1eb ruling) bundled with bold; the kitchen
+               // renderer uses it for the `{qty}x` token. Agents older than
+               // print-agent commit c257cdf reject it with
+               // rejected{code:"invalid_doc"} (strict enum).
                // 'reverse' (LINE-ONLY, additive 2026-11-22) renders as a
                // white-on-black bar (GS B 1 + ESC E 1); totals stay
                // none|bold. Agents older than print-agent commit 3167ff2
