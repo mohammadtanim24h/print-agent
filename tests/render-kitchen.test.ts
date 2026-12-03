@@ -96,10 +96,11 @@ describe('kitchen ticket template', () => {
     expect(texts(r.bytes).some((line) => /\d+\.\d\d$/.test(line))).toBe(false);
   });
 
-  it('renders the qty token bold at NORMAL size (shared baseline with the name)', () => {
-    // Mixed GS ! sizes on one ESC/POS line have a printer-dependent
-    // baseline — double-height qty rode above the name. Bold keeps the
-    // token prominent without changing the glyph height.
+  it('renders the qty token double-WIDTH at NORMAL height (shared baseline with the name)', () => {
+    // Mixed glyph sizes on one ESC/POS line have a printer-dependent
+    // baseline — double-height qty rode above the name (974c1eb). The
+    // width-only emphasis keeps one glyph height per line while doubling
+    // the token's horizontal footprint; bold rides along.
     const doc = makeDoc({
       lines: [{ text: 'Margherita Pizza', qty: 2, emphasis: 'none', align: 'left' }],
     });
@@ -110,18 +111,58 @@ describe('kitchen ticket template', () => {
     const qtyIdx = events.findIndex((e) => e.kind === 'text' && (e as { text: string }).text.includes('2x'));
     expect(qtyIdx).toBeGreaterThan(0);
     // Same glyph height as the name: last size command before the qty is
-    // normal (GS ! 0), never double-height.
+    // width-only (GS ! 0x10 → doubleWidth true, doubleHeight false) — never
+    // double-height.
     const sizeBefore = events
       .slice(0, qtyIdx)
       .filter((e) => e.kind === 'size')
       .at(-1);
-    expect(sizeBefore).toEqual({ kind: 'size', doubleWidth: false, doubleHeight: false });
-    // Still prominent: bold is on for the qty run.
+    expect(sizeBefore).toEqual({ kind: 'size', doubleWidth: true, doubleHeight: false });
+    // Still prominent: the width-only emphasis bundles bold for the qty run.
     const boldBefore = events
       .slice(0, qtyIdx)
       .filter((e) => e.kind === 'bold')
       .at(-1);
     expect(boldBefore).toEqual({ kind: 'bold', on: true });
+  });
+
+  it('aligns continuation lines of a wrapped name under the name column (token = 2 columns per char)', () => {
+    // The '2x' token at double width costs (2 chars + separator space) * 2
+    // = 6 normal columns; the name wraps at the reduced width and EVERY
+    // continuation line is padded by the same 6 spaces so it sits exactly
+    // under the name column (double-wide token above, name column below).
+    const doc = makeDoc({
+      lines: [
+        {
+          text: 'Grilled Chicken Supreme Deluxe Platter Extra Sauce Double Cheese Crust Special Half portion',
+          qty: 2,
+          emphasis: 'none',
+          align: 'left',
+        },
+      ],
+    });
+    const r = renderDoc('kitchen_ticket', doc, makeRenderProfile());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lines = decodeLines(r.bytes);
+    const firstIdx = lines.findIndex((l) => l.includes('Grilled Chicken'));
+    expect(firstIdx).toBeGreaterThan(-1);
+    // First name line still rides the same physical line as the token run
+    // (no newline injected between them).
+    expect(lines[firstIdx]).toContain('2x');
+    // Collect the wrapped continuation lines (everything between the first
+    // name line and the next non-text block).
+    const continuations: string[] = [];
+    for (const l of lines.slice(firstIdx + 1)) {
+      if (l === '' || l.startsWith('--')) break; // feed-to-cut gap / separator rule
+      continuations.push(l);
+    }
+    expect(continuations.length).toBeGreaterThan(0);
+    for (const l of continuations) {
+      // Exactly 6 spaces — the doubled token column count.
+      expect(l.startsWith('      ')).toBe(true);
+      expect(l.startsWith('       ')).toBe(false);
+    }
   });
 
   it('renders notes in bold with a * marker', () => {
