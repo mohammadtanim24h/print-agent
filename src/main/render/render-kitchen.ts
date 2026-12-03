@@ -6,7 +6,9 @@ import { sanitizeText } from './sanitize';
 /**
  * Kitchen/bar/station ticket. Presentation decisions: title + order ref +
  * table big and centered (rush readability), quantities as prominent `2x`
- * tokens, item names wrapped under the quantity indent, notes bold with a
+ * tokens (BOLD, not double-height — mixed glyph sizes on one ESC/POS line
+ * have printer-dependent baselines, so the qty rode above the name),
+ * item names wrapped under the quantity indent, notes bold with a
  * `*` marker. Prices, totals, payments, QR and barcodes are deliberately
  * omitted from tickets (warnings recorded when the payload carries them) —
  * a kitchen ticket carries no money.
@@ -36,8 +38,11 @@ export function renderKitchen(doc: DocV1, ctx: RenderContext): void {
     const indent = qtyToken === '' ? 0 : qtyToken.length + 1;
     const bodyWidth = Math.max(8, width - indent);
     if (qtyToken !== '') {
-      // Quantity token: biggest readable thing on the ticket.
-      enc.setEmphasis('double_height');
+      // Quantity token: boldest thing on the ticket. `bold` (not
+      // double_height) keeps the qty and the name at the same glyph
+      // height — one ESC/POS line mixing GS ! sizes has a
+      // printer-dependent baseline, which lifted the qty above the name.
+      enc.setEmphasis('bold');
       enc.text(`${qtyToken} `);
     }
     const nameLines = wrapText(text, bodyWidth);

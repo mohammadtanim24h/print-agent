@@ -96,6 +96,34 @@ describe('kitchen ticket template', () => {
     expect(texts(r.bytes).some((line) => /\d+\.\d\d$/.test(line))).toBe(false);
   });
 
+  it('renders the qty token bold at NORMAL size (shared baseline with the name)', () => {
+    // Mixed GS ! sizes on one ESC/POS line have a printer-dependent
+    // baseline — double-height qty rode above the name. Bold keeps the
+    // token prominent without changing the glyph height.
+    const doc = makeDoc({
+      lines: [{ text: 'Margherita Pizza', qty: 2, emphasis: 'none', align: 'left' }],
+    });
+    const r = renderDoc('kitchen_ticket', doc, makeRenderProfile());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const events = decodeEscpos(r.bytes);
+    const qtyIdx = events.findIndex((e) => e.kind === 'text' && (e as { text: string }).text.includes('2x'));
+    expect(qtyIdx).toBeGreaterThan(0);
+    // Same glyph height as the name: last size command before the qty is
+    // normal (GS ! 0), never double-height.
+    const sizeBefore = events
+      .slice(0, qtyIdx)
+      .filter((e) => e.kind === 'size')
+      .at(-1);
+    expect(sizeBefore).toEqual({ kind: 'size', doubleWidth: false, doubleHeight: false });
+    // Still prominent: bold is on for the qty run.
+    const boldBefore = events
+      .slice(0, qtyIdx)
+      .filter((e) => e.kind === 'bold')
+      .at(-1);
+    expect(boldBefore).toEqual({ kind: 'bold', on: true });
+  });
+
   it('renders notes in bold with a * marker', () => {
     const doc = makeDoc({
       lines: [{ text: 'Coffee', qty: 1, note: 'extra hot', emphasis: 'none', align: 'left' }],
