@@ -13,6 +13,9 @@
   },
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:all": "node scripts/dev-all.mjs",
+    "dev:local": "node scripts/dev-local.mjs",
+    "emulators": "node scripts/emulators.mjs",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
