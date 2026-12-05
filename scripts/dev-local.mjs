@@ -12,7 +12,7 @@ const child = spawn('pnpm exec electron-vite dev', {
   shell: true, // fixed command string — resolves the pnpm shim on Windows
   env: {
     ...process.env,
-    PRINT_AGENT_API_URL: process.env['PRINT_AGENT_API_URL'] ?? 'http://localhost:8000/api/agent/v1',
+    PRINT_AGENT_API_URL: process.env['PRINT_AGENT_API_URL'] ?? 'http://localhost:8090/api/agent/v1',
     PRINT_AGENT_ALLOW_HTTP: '1',
   },
 });

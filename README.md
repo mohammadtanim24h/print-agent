@@ -84,8 +84,9 @@ over plain HTTP:
 pnpm dev:local
 ```
 
-That is `pnpm dev` with `PRINT_AGENT_API_URL=http://localhost:8000/api/agent/v1` and
-`PRINT_AGENT_ALLOW_HTTP=1` set. The API URL must include the `/api/agent/v1` path
+That is `pnpm dev` with `PRINT_AGENT_API_URL=http://localhost:8090/api/agent/v1` and
+`PRINT_AGENT_ALLOW_HTTP=1` set. Start the backend on the same port
+(`php artisan serve --port=8090`). The API URL must include the `/api/agent/v1` path
 prefix — export `PRINT_AGENT_API_URL` yourself if the backend runs elsewhere.
 
 ### 3. Pair and add the printers
@@ -116,7 +117,7 @@ The full manual and automated E2E walkthrough is in
 | Command               | What it does                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `pnpm dev`            | Dev run (Vite dev server + Electron)                                                              |
-| `pnpm dev:local`      | Dev run against `http://localhost:8000/api/agent/v1` over plain HTTP                              |
+| `pnpm dev:local`      | Dev run against `http://localhost:8090/api/agent/v1` over plain HTTP                              |
 | `pnpm dev:all`        | Emulators + local dev agent together, stopped together                                            |
 | `pnpm emulators`      | Counter `:9100` + kitchen `:9101` ESC/POS emulators, preview on `:3001`                           |
 | `pnpm build`          | Build main / preload / renderer into `out/`                                                       |
