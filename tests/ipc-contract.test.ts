@@ -266,6 +266,25 @@ describe('wiring-phase channels', () => {
     expect(Channel.SettingsUpdate).toBe('settings:update');
   });
 
+  it('registers settings:set-api-base-url with a bounded, nullable url', () => {
+    expect(Channel.SettingsSetApiBaseUrl).toBe('settings:set-api-base-url');
+    const schema = RequestSchemas[Channel.SettingsSetApiBaseUrl];
+    expect(schema.safeParse({ url: 'https://print-api.example.com/api/agent/v1' }).success).toBe(
+      true,
+    );
+    expect(schema.safeParse({ url: null }).success).toBe(true);
+    expect(schema.safeParse({ url: '' }).success).toBe(false);
+    expect(schema.safeParse({ url: `https://x.test/${'a'.repeat(2048)}` }).success).toBe(false);
+    expect(schema.safeParse({ url: 'https://x.test', extra: 1 }).success).toBe(false);
+  });
+
+  it('defaults apiBaseUrl to null (unconfigured) for old settings files', () => {
+    expect(AppSettingsSchema.parse({ launchAtLogin: false }).apiBaseUrl).toBeNull();
+    expect(
+      AppSettingsSchema.parse({ launchAtLogin: false, apiBaseUrl: 'https://x.test' }).apiBaseUrl,
+    ).toBe('https://x.test');
+  });
+
   it('settings:update accepts partial patches with only known fields', () => {
     expect(RequestSchemas[Channel.SettingsUpdate].safeParse({}).success).toBe(true);
     expect(RequestSchemas[Channel.SettingsUpdate].safeParse({ startMinimized: true }).success).toBe(

@@ -1,5 +1,7 @@
 // Dev run against a local Laravel backend over plain HTTP.
-// Sets the two overrides the agent needs, then starts electron-vite dev.
+// Allows http:// server addresses, then starts electron-vite dev. The backend
+// address itself is entered in the agent's Settings → Server page (it is not
+// read from the environment), e.g. http://localhost:8090/api/agent/v1.
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +14,6 @@ const child = spawn('pnpm exec electron-vite dev', {
   shell: true, // fixed command string — resolves the pnpm shim on Windows
   env: {
     ...process.env,
-    PRINT_AGENT_API_URL: process.env['PRINT_AGENT_API_URL'] ?? 'http://localhost:8090/api/agent/v1',
     PRINT_AGENT_ALLOW_HTTP: '1',
   },
 });

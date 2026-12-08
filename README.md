@@ -84,10 +84,10 @@ over plain HTTP:
 pnpm dev:local
 ```
 
-That is `pnpm dev` with `PRINT_AGENT_API_URL=http://localhost:8090/api/agent/v1` and
-`PRINT_AGENT_ALLOW_HTTP=1` set. Start the backend on the same port
-(`php artisan serve --port=8090`). The API URL must include the `/api/agent/v1` path
-prefix — export `PRINT_AGENT_API_URL` yourself if the backend runs elsewhere.
+That is `pnpm dev` with `PRINT_AGENT_ALLOW_HTTP=1` set. Start the backend on the same
+port (`php artisan serve --port=8090`), then open the agent's **Settings → Server**
+page and enter `http://localhost:8090/api/agent/v1` (the base URL always includes the
+`/api/agent/v1` path prefix).
 
 ### 3. Pair and add the printers
 
@@ -117,7 +117,7 @@ The full manual and automated E2E walkthrough is in
 | Command               | What it does                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `pnpm dev`            | Dev run (Vite dev server + Electron)                                                              |
-| `pnpm dev:local`      | Dev run against `http://localhost:8090/api/agent/v1` over plain HTTP                              |
+| `pnpm dev:local`      | Dev run that allows a plain-`http://` local backend (enter its URL in Settings)                   |
 | `pnpm dev:all`        | Emulators + local dev agent together, stopped together                                            |
 | `pnpm emulators`      | Counter `:9100` + kitchen `:9101` ESC/POS emulators, preview on `:3001`                           |
 | `pnpm build`          | Build main / preload / renderer into `out/`                                                       |
@@ -145,9 +145,9 @@ Output: `dist-release/PrintAgent-Setup-0.1.3.exe` (plus `win-unpacked/`).
 
 Before shipping a real release, check `docs/operations.md` §6. The important ones:
 
-1. **Replace the placeholder API URL** in `src/main/main.ts`
-   (`https://print-api.example-saas.test`) with the Laravel production URL. It is a
-   compiled default; `PRINT_AGENT_API_URL` is a dev/smoke override, not a build input.
+1. **No API URL is compiled in.** The operator enters the Laravel production URL on
+   the agent's **Settings → Server** page during install; verify that step is in the
+   install runbook (`docs/operations.md` §8).
 2. Run the packaging gate on a clean tree:
    ```bash
    pnpm lint && pnpm typecheck && pnpm test && pnpm build
@@ -180,16 +180,16 @@ is adopted; that is expected.
 Settings live in `%APPDATA%/Print Agent/` (DB, identity, printers, `settings.json`,
 logs) and are edited via the agent UI:
 
+- Server address (cloud API base URL, entered once; reset unpairs the device)
 - Start minimized to tray (packaged builds only)
 - Log level: `debug | info | warn | error`
 - Launch at login
 
 Environment overrides — local/testing only, never on a restaurant PC:
 
-| Variable                   | Purpose                                                   |
-| -------------------------- | --------------------------------------------------------- |
-| `PRINT_AGENT_API_URL`      | Override the cloud API base URL (include `/api/agent/v1`) |
-| `PRINT_AGENT_ALLOW_HTTP=1` | Allow a plain `http://` base URL (local backend)          |
+| Variable                   | Purpose                                                          |
+| -------------------------- | ---------------------------------------------------------------- |
+| `PRINT_AGENT_ALLOW_HTTP=1` | Allow a plain `http://` server address on the Settings page     |
 
 Secrets (device tokens/keys) are stored DPAPI-protected in the `identity` store and
 never logged or sent to the renderer. Logs are redacted and written to

@@ -25,6 +25,7 @@ function memoryAdapter(initial: string | null = null): SettingsFileAdapter & { w
 describe('settings store', () => {
   const defaults = {
     launchAtLogin: false,
+    apiBaseUrl: null,
     startMinimized: true,
     logLevel: 'info',
     pairedAt: null,

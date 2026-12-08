@@ -4,6 +4,7 @@ import type { LogLevel, UiSettings } from '../../services/types';
 import type { Theme } from '../../App';
 import { Card, ErrorBanner, Field, LoadingBlock } from '../primitives';
 import { ConnectionPill } from '../status';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 const LOG_LEVELS: ReadonlyArray<{ readonly value: LogLevel; readonly label: string }> = [
   { value: 'debug', label: 'Debug (most detail)' },
@@ -23,6 +24,10 @@ export function SettingsScreen(props: {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
+  const [serverDraft, setServerDraft] = useState('');
+  const [savingServer, setSavingServer] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   if (settingsState.loading || snapshotState.loading) {
     return <LoadingBlock />;
@@ -55,6 +60,41 @@ export function SettingsScreen(props: {
       });
   };
 
+  const saveServer = (): void => {
+    setSavingServer(true);
+    setServerError(null);
+    setSavedNote(false);
+    void service
+      .setApiBaseUrl(serverDraft.trim())
+      .then(() => {
+        setSavingServer(false);
+        setSavedNote(true);
+        settingsState.reload();
+      })
+      .catch((e: unknown) => {
+        setSavingServer(false);
+        setServerError(e instanceof Error ? e.message : String(e));
+      });
+  };
+
+  const resetServer = (): void => {
+    setConfirmReset(false);
+    setSavingServer(true);
+    setServerError(null);
+    setSavedNote(false);
+    void service
+      .setApiBaseUrl(null)
+      .then(() => {
+        setSavingServer(false);
+        setServerDraft('');
+        settingsState.reload();
+      })
+      .catch((e: unknown) => {
+        setSavingServer(false);
+        setServerError(e instanceof Error ? e.message : String(e));
+      });
+  };
+
   return (
     <div className="screen">
       <header className="screen-head">
@@ -71,6 +111,100 @@ export function SettingsScreen(props: {
           message={saveError}
           onRetry={() => {
             settingsState.reload();
+          }}
+        />
+      )}
+
+      <Card title="Server">
+        {settings.apiBaseUrl === null ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveServer();
+            }}
+          >
+            <Field
+              label="Server address"
+              hint="Full address of your print API, including the version path — for example https://print-api.example.com/api/agent/v1."
+            >
+              <input
+                className="input mono"
+                value={serverDraft}
+                onChange={(e) => {
+                  setServerDraft(e.target.value);
+                  setServerError(null);
+                }}
+                placeholder="https://print-api.example.com/api/agent/v1"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={serverError !== null}
+                disabled={savingServer}
+              />
+            </Field>
+            <p className="footnote">
+              This is set once, then locked. Resetting it unpairs the device, because its
+              credentials belong to that server.
+            </p>
+            <div className="card-actions">
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={savingServer || serverDraft.trim() === ''}
+              >
+                {savingServer ? 'Saving…' : 'Save server address'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <Field
+              label="Server address"
+              hint="Configured on this PC. Reset it to enter a different address."
+            >
+              <input
+                className="input mono"
+                value={settings.apiBaseUrl}
+                readOnly
+                aria-readonly="true"
+                spellCheck={false}
+              />
+            </Field>
+            <div className="card-actions">
+              <button
+                type="button"
+                className="btn btn-danger-ghost"
+                disabled={savingServer}
+                onClick={() => {
+                  setConfirmReset(true);
+                }}
+              >
+                Reset server address…
+              </button>
+            </div>
+          </>
+        )}
+        {serverError !== null && <ErrorBanner message={serverError} />}
+      </Card>
+
+      {confirmReset && (
+        <ConfirmDialog
+          title="Reset the server address?"
+          tone="danger"
+          confirmLabel="Reset and unpair"
+          busy={savingServer}
+          body={
+            <>
+              <p>
+                Resetting clears the saved server address and unpairs this device: its
+                credentials, queued jobs and cached printers are wiped from this PC.
+              </p>
+              <p>Enter the server address again, then pair with a new code from the dashboard.</p>
+            </>
+          }
+          onConfirm={resetServer}
+          onCancel={() => {
+            setConfirmReset(false);
           }}
         />
       )}
@@ -149,8 +283,8 @@ export function SettingsScreen(props: {
             'The agent uses one outbound, encrypted connection to your SaaS. No inbound ports are opened — nothing on the network can connect to this PC.'}
         </p>
         <p className="footnote">
-          Server address and credentials are managed by pairing (see Setup). They are stored
-          encrypted and never shown in this window.
+          Credentials are issued by pairing (see Setup). They are stored encrypted and never
+          shown in this window.
         </p>
       </Card>
 

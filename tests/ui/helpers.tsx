@@ -103,6 +103,8 @@ class FakeAgentService implements AgentService {
   ];
   private readonly jobs: JobRecord[] = this.seedJobs();
   private settings: UiSettings = {
+    // Unconfigured by default: the Settings screen shows the entry field.
+    apiBaseUrl: null,
     launchAtLogin: false,
     startMinimized: true,
     logLevel: 'info',
@@ -370,6 +372,18 @@ class FakeAgentService implements AgentService {
    * `settings:update` — the fake collapses both into this one in-memory write. */
   async updateSettings(patch: Partial<UiSettings>): Promise<UiSettings> {
     this.settings = { ...this.settings, ...patch };
+    return { ...this.settings };
+  }
+
+  /** Mirrors main: `null` clears the address and unpairs the device. */
+  async setApiBaseUrl(url: string | null): Promise<UiSettings> {
+    this.settings = { ...this.settings, apiBaseUrl: url };
+    if (url === null) {
+      this.identity = null;
+      this.connection = 'unpaired';
+      this.jobs.length = 0;
+      this.printers.length = 0;
+    }
     return { ...this.settings };
   }
 

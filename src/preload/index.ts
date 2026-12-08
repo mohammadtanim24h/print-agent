@@ -33,6 +33,9 @@ const api = {
     ipcRenderer.invoke(Channel.SetLaunchAtLogin, { enabled }),
   updateSettings: (patch: SettingsUpdatePayload): Promise<AppSettings> =>
     ipcRenderer.invoke(Channel.SettingsUpdate, patch),
+  /** `null` resets the address (main wipes the pairing first). */
+  setApiBaseUrl: (url: string | null): Promise<AppSettings> =>
+    ipcRenderer.invoke(Channel.SettingsSetApiBaseUrl, { url }),
   hideWindow: (): Promise<void> => ipcRenderer.invoke(Channel.HideWindow),
   quitApp: (): Promise<void> => ipcRenderer.invoke(Channel.QuitApp),
   getSnapshot: (): Promise<AgentSnapshot> => ipcRenderer.invoke(Channel.AgentSnapshot),

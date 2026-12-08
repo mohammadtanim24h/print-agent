@@ -50,6 +50,8 @@ export interface AgentService {
 
   getSettings(): Promise<UiSettings>;
   updateSettings(patch: Partial<UiSettings>): Promise<UiSettings>;
+  /** Sets the cloud API base URL once; `null` resets it and unpairs the device. */
+  setApiBaseUrl(url: string | null): Promise<UiSettings>;
 
   getDiagnostics(): Promise<DiagnosticsReport>;
   runConnectivityChecks(): Promise<readonly ConnectivityCheck[]>;

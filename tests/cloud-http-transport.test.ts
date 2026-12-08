@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createHttpTransport } from '../src/main/cloud-client/http-transport';
+import {
+  createHttpTransport,
+  normalizeApiBaseUrl,
+} from '../src/main/cloud-client/http-transport';
 import { CloudError } from '../src/main/cloud-client/errors';
 import {
   makeB64Url32,
@@ -85,6 +88,46 @@ describe('HTTPS enforcement', () => {
       if (prev === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = prev;
     }
+  });
+});
+
+describe('operator-entered base URL', () => {
+  it('normalizes a valid https address (trimmed, no trailing slash)', () => {
+    expect(normalizeApiBaseUrl('  https://cloud.test/api/agent/v1/ ')).toBe(
+      'https://cloud.test/api/agent/v1',
+    );
+  });
+
+  it('rejects plain http, embedded credentials, queries and fragments', () => {
+    expect(() => normalizeApiBaseUrl('http://cloud.test/api/agent/v1')).toThrow(CloudError);
+    expect(() => normalizeApiBaseUrl('https://user:pw@cloud.test/api/agent/v1')).toThrow(
+      /credentials/,
+    );
+    expect(() => normalizeApiBaseUrl('https://cloud.test/api/agent/v1?x=1')).toThrow(/query/);
+    expect(() => normalizeApiBaseUrl('not a url')).toThrow(CloudError);
+  });
+
+  it('accepts http only with the local-testing flag', () => {
+    expect(normalizeApiBaseUrl('http://localhost:8090/api/agent/v1', true)).toBe(
+      'http://localhost:8090/api/agent/v1',
+    );
+  });
+
+  it('resolves a live base URL per request and reports not_configured while unset', async () => {
+    const { fetchMock, calls } = fetchScript(() => jsonResponse(200, makePollResponse()));
+    let base: string | null = null;
+    const t = createHttpTransport({
+      baseUrl: () => base,
+      agentVersion: '0.1.0',
+      fetchImpl: fetchMock,
+      sleep: sleepInstant,
+      random: () => 0.5,
+    });
+    await expect(t.pollJobs(auth, '')).rejects.toMatchObject({ code: 'not_configured' });
+    expect(calls).toHaveLength(0);
+    base = 'https://cloud.test/api/agent/v1';
+    await t.pollJobs(auth, '');
+    expect(calls[0]?.url).toBe('https://cloud.test/api/agent/v1/jobs');
   });
 });
 

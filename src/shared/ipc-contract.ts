@@ -16,6 +16,7 @@ export const Channel = {
   GetSettings: 'settings:get',
   SetLaunchAtLogin: 'settings:set-launch-at-login',
   SettingsUpdate: 'settings:update',
+  SettingsSetApiBaseUrl: 'settings:set-api-base-url',
   HideWindow: 'window:hide',
   QuitApp: 'app:quit',
   AgentSnapshot: 'agent:snapshot',
@@ -50,6 +51,12 @@ export const RequestSchemas = {
   [Channel.SettingsUpdate]: z.strictObject({
     startMinimized: z.boolean().optional(),
     logLevel: z.enum(LOG_LEVELS).optional(),
+  }),
+  // Operator-entered API base URL (settings page). `null` = reset: main wipes
+  // the pairing and clears the address so it can be entered again. Shape and
+  // scheme are validated in main (only https, or http for local testing).
+  [Channel.SettingsSetApiBaseUrl]: z.strictObject({
+    url: z.string().min(1).max(2048).nullable(),
   }),
   [Channel.HideWindow]: noPayload,
   [Channel.QuitApp]: noPayload,
@@ -114,6 +121,10 @@ export const AgentInfoSchema = z.strictObject({
 
 export const AppSettingsSchema = z.strictObject({
   launchAtLogin: z.boolean(),
+  /** Cloud API base URL (e.g. `https://print-api.example/api/agent/v1`),
+   *  entered once from the settings page — never from the environment. null =
+   *  not configured yet; the agent stays inert until an operator sets it. */
+  apiBaseUrl: z.string().max(2048).nullable().default(null),
   startMinimized: z.boolean().default(true),
   logLevel: z.enum(LOG_LEVELS).default('info'),
   /** Non-secret: when the device was paired (RFC 3339), null before pairing. */

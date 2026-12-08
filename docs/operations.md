@@ -147,10 +147,9 @@ as the belt-and-braces step.
    packaged exe, and publishes the GitHub Release with
    `PrintAgent-Setup-x.y.z.exe` + `.sha256`.
 3. Download the installer and verify the SHA-256 checksum against the Release.
-4. **Confirm the production API base URL is compiled in** — `src/main/main.ts`
-   still defaults to the placeholder `print-api.example-saas.test`; a release
-   build must carry the real Laravel URL (`PRINT_AGENT_API_URL` is a dev-only
-   override, §8).
+4. **Confirm the install runbook has the Settings → Server step** — the agent
+   ships with no API URL; the operator enters the Laravel production URL (with
+   `/api/agent/v1`) on first launch (§8).
 5. **Confirm the pairing-code alphabet** `^[A-Z0-9]{8}$` with the Laravel team
    (the agent pins this regex).
 6. Upload the installer to the SaaS download page. SmartScreen warnings at
@@ -238,21 +237,22 @@ Settings screen:
 - **Log level** (`debug|info|warn|error`, default `info`): applied to the file
   transport immediately, no restart needed. `debug` is noticeably chattier; use
   it only while reproducing a ticket.
+- **Server address**: the cloud API base URL, entered once on the Settings →
+  Server page — **it is not read from the environment and no URL is compiled
+  into the build**. It must include the `/api/agent/v1` path prefix (the
+  transport appends `/pair`, `/jobs`, … directly) and use `https://`. After the
+  first save the field is read-only; **Reset** clears it and un-pairs the device
+  (credentials belong to that server), after which the address can be entered
+  again.
 - **Launch at login**: also available from the tray menu.
 
 Environment overrides (local/testing only — never set these on restaurant PCs):
 
-- `PRINT_AGENT_API_URL` overrides the cloud API base URL, e.g.
-  `PRINT_AGENT_API_URL=https://staging.example-saas.test pnpm dev`. The compiled
-  default is the placeholder `https://print-api.example-saas.test` — **it must
-  be replaced with the Laravel team's production URL before release**
-  (release checklist §6, item 4). For the Laravel backend this must include the
-  `/api/agent/v1` path prefix (the transport appends `/pair`, `/jobs`, …
-  directly).
-- `PRINT_AGENT_ALLOW_HTTP=1` permits a plain-`http` base URL (local backend or
-  TLS-terminating proxy). Works on packaged builds too, so an installed build
-  can be smoke-tested against a local backend. Both env vars must come from a
-  controlled launcher, never from the machine's global environment.
+- `PRINT_AGENT_ALLOW_HTTP=1` permits a plain-`http` server address (local
+  backend or TLS-terminating proxy), i.e. it widens what the Settings → Server
+  page accepts. Works on packaged builds too, so an installed build can be
+  smoke-tested against a local backend. It must come from a controlled
+  launcher, never from the machine's global environment.
 - `ELECTRON_RENDERER_URL` is set by `electron-vite dev` itself (renderer dev
   server); it also forces the window visible and widens the IPC sender guard to
   accept the dev-server origin.

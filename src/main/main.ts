@@ -12,6 +12,7 @@ import {
   type SettingsUpdatePayload,
 } from '../shared/ipc-contract';
 import { createAgentRuntime } from './agent-runtime';
+import { normalizeApiBaseUrl } from './cloud-client/http-transport';
 import { closeDatabase, openDatabase } from './local-store/db';
 import { migrate } from './local-store/migrations';
 import { createSenderGuard } from './security/sender-guard';
@@ -38,6 +39,25 @@ app.enableSandbox();
 // The renderer is served over a privileged custom scheme (see module docs);
 // registration must happen before app.ready.
 protocol.registerSchemesAsPrivileged(rendererSchemePrivileges);
+
+/** Operator-facing reason for a rejected server address; the machine code is
+ *  stable and the message is agent-authored (safe to display). */
+function apiBaseUrlRejection(detail: unknown): Error {
+  const messages: Readonly<Record<string, string>> = {
+    'base URL must use https': 'The server address must start with https://.',
+    'insecure HTTP is forbidden in production builds':
+      'The server address must start with https://.',
+    'base URL must not embed credentials':
+      'The server address must not contain a username or password.',
+    'base URL must not carry a query or fragment':
+      'The server address must not contain a ?query or #fragment.',
+  };
+  const message =
+    typeof detail === 'string' && detail in messages
+      ? (messages[detail] as string)
+      : 'Enter the full server address, e.g. https://print-api.example.com/api/agent/v1';
+  return Object.assign(new Error(message), { code: 'invalid_server_url' });
+}
 
 let quitting = false;
 
@@ -93,15 +113,16 @@ async function start(): Promise<void> {
   const db = openDatabase({ file: dbFile });
   migrate(db);
 
-  // TODO(release): the Laravel team owns the production API URL — confirm this
-  // value on the release checklist before shipping.
-  const API_BASE_URL = process.env['PRINT_AGENT_API_URL'] ?? 'https://print-api.example-saas.test';
+  // The cloud API base URL is entered ONCE by the operator on the Settings
+  // page (settings.json `apiBaseUrl`) — never read from the environment. The
+  // runtime receives a resolver, not a value, so a first-time set takes effect
+  // on the next request without a restart.
   // Escape hatch for a local/staging Laravel backend over plain http. Opt-in
   // via env on ANY build (dev or packaged) — smoke-testing an installed build
   // against a local backend is a release-checklist step. NEVER set
   // PRINT_AGENT_ALLOW_HTTP on a restaurant PC: it downgrades the transport to
-  // plaintext, so both this flag and PRINT_AGENT_API_URL must come from a
-  // controlled launcher, never from the machine's global environment.
+  // plaintext. It only widens what the UI accepts, it never supplies the
+  // address itself.
   const ALLOW_INSECURE_HTTP = process.env['PRINT_AGENT_ALLOW_HTTP'] === '1';
   if (ALLOW_INSECURE_HTTP) {
     log.warn('PRINT_AGENT_ALLOW_HTTP=1 — transport downgraded to plain http; local testing only');
@@ -130,7 +151,7 @@ async function start(): Promise<void> {
     deviceName: hostname(),
     safeStorage,
     cloud: {
-      baseUrl: API_BASE_URL,
+      baseUrl: () => settings.get().apiBaseUrl,
       ...(ALLOW_INSECURE_HTTP ? { allowInsecureHttp: true } : {}),
     },
     onSnapshotChanged: (reason) => {
@@ -207,6 +228,25 @@ async function start(): Promise<void> {
         electronLog.transports.file.level = next.logLevel;
         log.info('log level changed', { level: next.logLevel });
       }
+      return next;
+    },
+    [Channel.SettingsSetApiBaseUrl]: async ({ url }: { url: string | null }) => {
+      if (url === null) {
+        // Reset: the stored credentials belong to the old server, so the
+        // pairing is wiped first; the address is then cleared for re-entry.
+        await runtime.unpair();
+        const cleared = await settings.set({ apiBaseUrl: null });
+        log.info('server address reset; device unpaired');
+        return cleared;
+      }
+      let normalized: string;
+      try {
+        normalized = normalizeApiBaseUrl(url, ALLOW_INSECURE_HTTP);
+      } catch (error) {
+        throw apiBaseUrlRejection((error as { detail?: unknown }).detail);
+      }
+      const next = await settings.set({ apiBaseUrl: normalized });
+      log.info('server address configured');
       return next;
     },
     [Channel.HideWindow]: () => {

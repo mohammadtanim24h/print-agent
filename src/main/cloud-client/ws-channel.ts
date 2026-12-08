@@ -82,7 +82,10 @@ export type WsFactory = (
 ) => WsLike;
 
 export interface WssChannelDeps {
-  readonly url: string;
+  /** Static WSS URL, or a live resolver (the address is operator-set from the
+   *  settings page). A null/blank resolution means "not configured yet" and
+   *  the dial is deferred with backoff. */
+  readonly url: string | (() => string | null);
   readonly agentVersion: string;
   /** Live credentials at dial time; null = unpaired → no dial. */
   readonly getAuth: () => TransportAuth | null;
@@ -119,7 +122,17 @@ function defaultSchedule(fn: () => void, delayMs: number): () => void {
 const realWsFactory: WsFactory = (url, options) => new WebSocket(url, options);
 
 export function createWssChannel(deps: WssChannelDeps): WssChannelLike {
-  const url = assertWssUrl(deps.url, deps.allowInsecureWs === true);
+  // A literal URL is validated once (fail fast, as before); a resolver is
+  // validated per dial because its value can change at runtime.
+  const fixedUrl =
+    typeof deps.url === 'string' ? assertWssUrl(deps.url, deps.allowInsecureWs === true) : null;
+  function currentUrl(): string | null {
+    if (fixedUrl !== null) return fixedUrl;
+    const raw = (deps.url as () => string | null)();
+    if (raw === null || raw.trim() === '') return null;
+    return assertWssUrl(raw, deps.allowInsecureWs === true);
+  }
+
   const factory = deps.wsFactory ?? realWsFactory;
   const now = deps.now ?? Date.now;
   const schedule = deps.schedule ?? defaultSchedule;
@@ -178,6 +191,23 @@ export function createWssChannel(deps: WssChannelDeps): WssChannelLike {
     const auth = deps.getAuth();
     if (auth === null) {
       setState('disconnected'); // unpaired: dialing waits for credentials
+      return;
+    }
+    let url: string | null;
+    try {
+      url = currentUrl();
+    } catch {
+      log('wss: server address is not a valid wss URL');
+      setState('disconnected');
+      return;
+    }
+    if (url === null) {
+      // No address entered yet — retry on the regular backoff so the channel
+      // recovers on its own once an operator configures one.
+      log('wss: no server address configured');
+      setState('disconnected');
+      backoffAttempt += 1;
+      scheduleDial(Math.max(authRedialFloorMs, backoffDelayMs()));
       return;
     }
     setState('connecting');

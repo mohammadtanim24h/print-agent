@@ -157,12 +157,13 @@ not to run Node directly — publish both `9100` and `3000`.
 ### 2. Run the agent dev app and pair
 
 ```bash
-pnpm dev
+pnpm dev:local
 ```
 
-- The dev app needs `PRINT_AGENT_ALLOW_HTTP` set to talk to a plain-`http://`
-  local backend, and `PRINT_AGENT_API_URL` must include the `/api/agent/v1`
-  path prefix.
+- `pnpm dev:local` sets `PRINT_AGENT_ALLOW_HTTP` so a plain-`http://` local
+  backend is accepted. The address itself is entered in the agent's
+  **Settings → Server** page (e.g. `http://localhost:8090/api/agent/v1`, always
+  including the `/api/agent/v1` path prefix).
 - Tray → Setup → enter a fresh pairing code from the dashboard
   (`Settings → Printing → Add agent`). Single-use, 10-minute TTL.
 

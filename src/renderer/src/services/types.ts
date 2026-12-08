@@ -79,6 +79,8 @@ export interface AgentSnapshot {
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface UiSettings {
+  /** Operator-set cloud API base URL; null = not configured yet. */
+  readonly apiBaseUrl: string | null;
   readonly launchAtLogin: boolean;
   readonly startMinimized: boolean;
   readonly logLevel: LogLevel;

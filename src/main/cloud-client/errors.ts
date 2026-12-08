@@ -29,7 +29,9 @@ export type CloudErrorCode =
   /** safeStorage unavailable or decrypt failed — secrets are never written plaintext. */
   | 'secure_storage_unavailable'
   /** No paired identity for an operation that requires one. */
-  | 'not_paired';
+  | 'not_paired'
+  /** No server address has been entered from the settings page yet. */
+  | 'not_configured';
 
 export class CloudError extends Error implements TypedError {
   readonly code: CloudErrorCode;

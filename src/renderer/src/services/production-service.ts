@@ -1,4 +1,20 @@
 import type { AgentService } from './agent-service';
+import type { AppSettings } from '../../../shared/ipc-contract';
+
+/** Renderer-safe subset of the stored settings (no config-version markers). */
+function toUiSettings(s: AppSettings): {
+  apiBaseUrl: string | null;
+  launchAtLogin: boolean;
+  startMinimized: boolean;
+  logLevel: AppSettings['logLevel'];
+} {
+  return {
+    apiBaseUrl: s.apiBaseUrl,
+    launchAtLogin: s.launchAtLogin,
+    startMinimized: s.startMinimized,
+    logLevel: s.logLevel,
+  };
+}
 
 /**
  * Production composition: every call is one validated IPC round-trip; the
@@ -20,35 +36,20 @@ export function createProductionService(): AgentService {
     getJobs: () => bridge.getJobs(),
     retryJob: (jobId) => bridge.retryJob(jobId),
     reprintJob: (jobId) => bridge.reprintJob(jobId),
-    getSettings: async () => {
-      const s = await bridge.getSettings();
-      return {
-        launchAtLogin: s.launchAtLogin,
-        startMinimized: s.startMinimized,
-        logLevel: s.logLevel,
-      };
-    },
+    getSettings: async () => toUiSettings(await bridge.getSettings()),
     updateSettings: async (patch) => {
       // launchAtLogin keeps its dedicated channel (it drives the OS autolaunch
       // registration, not just the stored value); the rest goes to settings:update.
       if (patch.launchAtLogin !== undefined) {
-        const applied = await bridge.setLaunchAtLogin(patch.launchAtLogin);
-        return {
-          launchAtLogin: applied.launchAtLogin,
-          startMinimized: applied.startMinimized,
-          logLevel: applied.logLevel,
-        };
+        return toUiSettings(await bridge.setLaunchAtLogin(patch.launchAtLogin));
       }
       const applied = await bridge.updateSettings({
         ...(patch.startMinimized === undefined ? {} : { startMinimized: patch.startMinimized }),
         ...(patch.logLevel === undefined ? {} : { logLevel: patch.logLevel }),
       });
-      return {
-        launchAtLogin: applied.launchAtLogin,
-        startMinimized: applied.startMinimized,
-        logLevel: applied.logLevel,
-      };
+      return toUiSettings(applied);
     },
+    setApiBaseUrl: async (url) => toUiSettings(await bridge.setApiBaseUrl(url)),
     getDiagnostics: () => bridge.getDiagnostics(),
     runConnectivityChecks: () => bridge.runConnectivityChecks(),
     getRecentLogs: () => bridge.getRecentLogs(),

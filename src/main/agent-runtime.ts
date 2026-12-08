@@ -73,7 +73,10 @@ export interface RuntimeDeps {
   readonly deviceName?: string;
   readonly safeStorage: SafeStorageLike;
   readonly cloud: {
-    readonly baseUrl: string;
+    /** Operator-set API base URL (settings page), or a resolver for it. main.ts
+     *  passes a resolver over the settings store so a first-time set takes
+     *  effect without a restart; null = not configured yet. */
+    readonly baseUrl: string | (() => string | null);
     readonly pollIntervalMs?: number;
     /** Dev-only: permits http:// base URLs for a local backend (main.ts gates it on !app.isPackaged). */
     readonly allowInsecureHttp?: boolean;
@@ -155,6 +158,8 @@ const CLOUD_CHECK_TIMEOUT_MS = 5_000;
 
 export async function createAgentRuntime(deps: RuntimeDeps): Promise<AgentRuntime> {
   const now = deps.env?.now ?? Date.now;
+  const currentBaseUrl = (): string | null =>
+    typeof deps.cloud.baseUrl === 'function' ? deps.cloud.baseUrl() : deps.cloud.baseUrl;
   const schedule =
     deps.env?.schedule ??
     ((fn: () => void, delayMs: number): (() => void) => {
@@ -264,7 +269,10 @@ export async function createAgentRuntime(deps: RuntimeDeps): Promise<AgentRuntim
   const wssChannel =
     deps.cloud.wss?.enabled !== false
       ? createWssChannel({
-          url: deriveWssUrl(deps.cloud.baseUrl),
+          url: () => {
+            const base = currentBaseUrl();
+            return base === null ? null : deriveWssUrl(base);
+          },
           agentVersion: deps.agentVersion,
           getAuth: () => {
             const identity = readIdentity();
@@ -726,9 +734,18 @@ export async function createAgentRuntime(deps: RuntimeDeps): Promise<AgentRuntim
   }
 
   async function cloudApiCheck(): Promise<ConnectivityCheck> {
+    const base = currentBaseUrl();
+    if (base === null) {
+      return {
+        id: 'cloud-api',
+        label: 'Cloud API',
+        status: 'fail',
+        detail: 'No server address configured (see Settings)',
+      };
+    }
     const doFetch = deps.env?.fetchOverride ?? fetch;
     try {
-      await doFetch(deps.cloud.baseUrl, { signal: AbortSignal.timeout(CLOUD_CHECK_TIMEOUT_MS) });
+      await doFetch(base, { signal: AbortSignal.timeout(CLOUD_CHECK_TIMEOUT_MS) });
       return { id: 'cloud-api', label: 'Cloud API', status: 'pass', detail: 'TLS/HTTP reachable' };
     } catch (err) {
       const name = err instanceof Error ? err.name : '';

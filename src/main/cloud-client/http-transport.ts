@@ -44,8 +44,14 @@ import { z } from 'zod';
 const MAX_JSON_BODY_BYTES = 4 * 1024 * 1024; // 100 jobs × 32 KiB payload + envelope overhead
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
+/** The operator-set API base URL, or a live resolver for it. A resolver is
+ *  how the runtime follows the settings page: the address is entered (or
+ *  reset) at runtime, so it must be read per request, not captured at
+ *  construction. A null/blank resolution means "not configured yet". */
+export type BaseUrlSource = string | (() => string | null);
+
 export interface HttpTransportOptions {
-  readonly baseUrl: string;
+  readonly baseUrl: BaseUrlSource;
   readonly agentVersion: string;
   /** Local-integration escape hatch; refused outright in production. */
   readonly allowInsecureHttp?: boolean;
@@ -57,6 +63,8 @@ export interface HttpTransportOptions {
   readonly sleep?: (ms: number) => Promise<void>;
   readonly random?: () => number;
 }
+
+const MAX_BASE_URL_CHARS = 2048;
 
 function assertSecureBaseUrl(baseUrl: string, allowInsecure: boolean): string {
   let url: URL;
@@ -73,6 +81,44 @@ function assertSecureBaseUrl(baseUrl: string, allowInsecure: boolean): string {
     return baseUrl;
   }
   throw new CloudError('insecure_transport', 'base URL must use https');
+}
+
+/**
+ * Validates an operator-entered base URL (settings page) and returns the
+ * normalized form (trimmed, no trailing slash). Exactly the rules every
+ * request enforces, so a value accepted here can never fail at request time.
+ * Embedded credentials, query strings and fragments are rejected: the URL is
+ * joined with fixed contract paths and stored in a plain settings file.
+ */
+export function normalizeApiBaseUrl(raw: string, allowInsecureHttp = false): string {
+  const trimmed = raw.trim();
+  if (trimmed === '' || trimmed.length > MAX_BASE_URL_CHARS) {
+    throw new CloudError('insecure_transport', 'base URL is empty or too long');
+  }
+  const base = assertSecureBaseUrl(trimmed, allowInsecureHttp);
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new CloudError('insecure_transport', 'base URL is not a valid URL');
+  }
+  if (url.username !== '' || url.password !== '') {
+    throw new CloudError('insecure_transport', 'base URL must not embed credentials');
+  }
+  if (url.search !== '' || url.hash !== '') {
+    throw new CloudError('insecure_transport', 'base URL must not carry a query or fragment');
+  }
+  return base.replace(/\/+$/, '');
+}
+
+/** Per-request resolution; unconfigured is its own failure code so the UI and
+ *  logs can distinguish "no server set" from a network problem. */
+function resolveBaseUrl(source: BaseUrlSource, allowInsecureHttp: boolean): string {
+  const raw = typeof source === 'function' ? source() : source;
+  if (raw === null || raw.trim() === '') {
+    throw new CloudError('not_configured', 'no server address configured');
+  }
+  return normalizeApiBaseUrl(raw, allowInsecureHttp);
 }
 
 async function parseJsonResponse(res: Response): Promise<unknown> {
@@ -133,8 +179,11 @@ function statusToError(res: Response, body: unknown): CloudError {
 const EmptyResponseSchema: ZodType<Record<string, never>> = z.strictObject({});
 
 export function createHttpTransport(options: HttpTransportOptions): AgentTransport {
-  const baseUrl = assertSecureBaseUrl(options.baseUrl, options.allowInsecureHttp === true);
-  const trimmed = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+  const allowInsecureHttp = options.allowInsecureHttp === true;
+  // Fail fast on a literal misconfiguration; a resolver validates per request.
+  if (typeof options.baseUrl === 'string') {
+    assertSecureBaseUrl(options.baseUrl, allowInsecureHttp);
+  }
   const fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
   const sleep =
     options.sleep ??
@@ -177,9 +226,10 @@ export function createHttpTransport(options: HttpTransportOptions): AgentTranspo
       // stays at platform defaults and can never be disabled from here.
     };
     if (init.body !== undefined) requestInit.body = JSON.stringify(init.body);
+    const base = resolveBaseUrl(options.baseUrl, allowInsecureHttp);
     let res: Response;
     try {
-      res = await fetchImpl(`${trimmed}${path}`, requestInit);
+      res = await fetchImpl(`${base}${path}`, requestInit);
     } catch (err) {
       if (err instanceof Error && err.name === 'TimeoutError') {
         throw new CloudError('timeout');
@@ -218,7 +268,10 @@ export function createHttpTransport(options: HttpTransportOptions): AgentTranspo
   const authed = (auth: TransportAuth): { auth: TransportAuth } => ({ auth });
 
   return {
-    baseUrl: trimmed,
+    get baseUrl(): string {
+      const raw = typeof options.baseUrl === 'function' ? options.baseUrl() : options.baseUrl;
+      return raw === null ? '' : raw.replace(/\/+$/, '');
+    },
     async pair(request: PairRequest): Promise<PairResponse> {
       // Outbound is schema-checked too; async so violations reject, never throw sync.
       const body = PairRequestSchema.parse(request);
