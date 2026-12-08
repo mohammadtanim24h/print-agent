@@ -12,7 +12,8 @@ import {
   type SettingsUpdatePayload,
 } from '../shared/ipc-contract';
 import { createAgentRuntime } from './agent-runtime';
-import { normalizeApiBaseUrl } from './cloud-client/http-transport';
+import { describeInvalidBaseUrl, normalizeApiBaseUrl } from './cloud-client/http-transport';
+import { probeApiBaseUrl } from './cloud-client/probe';
 import { closeDatabase, openDatabase } from './local-store/db';
 import { migrate } from './local-store/migrations';
 import { createSenderGuard } from './security/sender-guard';
@@ -43,20 +44,7 @@ protocol.registerSchemesAsPrivileged(rendererSchemePrivileges);
 /** Operator-facing reason for a rejected server address; the machine code is
  *  stable and the message is agent-authored (safe to display). */
 function apiBaseUrlRejection(detail: unknown): Error {
-  const messages: Readonly<Record<string, string>> = {
-    'base URL must use https': 'The server address must start with https://.',
-    'insecure HTTP is forbidden in production builds':
-      'The server address must start with https://.',
-    'base URL must not embed credentials':
-      'The server address must not contain a username or password.',
-    'base URL must not carry a query or fragment':
-      'The server address must not contain a ?query or #fragment.',
-  };
-  const message =
-    typeof detail === 'string' && detail in messages
-      ? (messages[detail] as string)
-      : 'Enter the full server address, e.g. https://print-api.example.com/api/agent/v1';
-  return Object.assign(new Error(message), { code: 'invalid_server_url' });
+  return Object.assign(new Error(describeInvalidBaseUrl(detail)), { code: 'invalid_server_url' });
 }
 
 let quitting = false;
@@ -248,6 +236,13 @@ async function start(): Promise<void> {
       const next = await settings.set({ apiBaseUrl: normalized });
       log.info('server address configured');
       return next;
+    },
+    [Channel.SettingsTestApiBaseUrl]: async ({ url }: { url: string }) => {
+      // Reachability only: nothing is stored, nothing is paired, and no device
+      // credential is sent (the probe deliberately answers 401).
+      const result = await probeApiBaseUrl(url, { allowInsecureHttp: ALLOW_INSECURE_HTTP });
+      log.info('server address probe finished', { ok: result.ok });
+      return result;
     },
     [Channel.HideWindow]: () => {
       window.hide();

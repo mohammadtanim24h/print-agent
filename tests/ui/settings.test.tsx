@@ -98,6 +98,102 @@ describe('SettingsScreen', () => {
     expect(alert.textContent).toContain('must start with https://');
   });
 
+  it('shows the rejection without the IPC wrapper or the machine code', async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      setApiBaseUrl: () =>
+        Promise.reject(
+          new Error(
+            "Error invoking remote method 'settings:set-api-base-url': Error: invalid_server_url: The server address must start with https:// — plain http:// is not allowed.",
+          ),
+        ),
+    });
+    await user.type(await screen.findByLabelText(/server address/i), 'http://print-api.test');
+    await user.click(screen.getByRole('button', { name: /save server address/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'The server address must start with https:// — plain http:// is not allowed.',
+    );
+    expect(alert.textContent).not.toContain('invoking remote method');
+    expect(alert.textContent).not.toContain('invalid_server_url');
+  });
+
+  it('falls back to a plain sentence for unexpected failures', async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      setApiBaseUrl: () =>
+        Promise.reject(new Error('internal_error: [{"code":"too_big","maximum":2048}]')),
+    });
+    await user.type(await screen.findByLabelText(/server address/i), 'https://print-api.test/v1');
+    await user.click(screen.getByRole('button', { name: /save server address/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not save the server address. Check it and try again.');
+    expect(alert.textContent).not.toContain('too_big');
+  });
+
+  it('tests the typed address without saving or pairing', async () => {
+    const user = userEvent.setup();
+    const service = makeService();
+    const testApiBaseUrl = vi.fn(() =>
+      Promise.resolve({ ok: true, detail: 'Reached the agent API in 42 ms.' }),
+    );
+    Object.assign(service, { testApiBaseUrl });
+    renderWithService(
+      <SettingsScreen theme={defaultTheme} onThemeChange={() => undefined} />,
+      service,
+    );
+    await user.type(
+      await screen.findByLabelText(/server address/i),
+      'https://print-api.example.com/api/agent/v1',
+    );
+    await user.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(testApiBaseUrl).toHaveBeenCalledWith('https://print-api.example.com/api/agent/v1');
+    expect(await screen.findByText(/reached the agent api/i)).toBeInTheDocument();
+    // The probe is read-only: the entry form is still the state.
+    await expect(service.getSettings()).resolves.toMatchObject({ apiBaseUrl: null });
+    expect(screen.getByRole('button', { name: /save server address/i })).toBeInTheDocument();
+  });
+
+  it('reports an unreachable address without saving it', async () => {
+    const user = userEvent.setup();
+    const service = makeService();
+    Object.assign(service, {
+      testApiBaseUrl: () =>
+        Promise.resolve({ ok: false, detail: 'The server name did not resolve.' }),
+    });
+    renderWithService(
+      <SettingsScreen theme={defaultTheme} onThemeChange={() => undefined} />,
+      service,
+    );
+    await user.type(await screen.findByLabelText(/server address/i), 'https://typo.example.com/v1');
+    await user.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(await screen.findByText(/did not resolve/i)).toBeInTheDocument();
+    await expect(service.getSettings()).resolves.toMatchObject({ apiBaseUrl: null });
+  });
+
+  it('tests the saved address from the read-only view', async () => {
+    const user = userEvent.setup();
+    const testApiBaseUrl = vi.fn(() =>
+      Promise.resolve({ ok: true, detail: 'Reached the agent API in 42 ms.' }),
+    );
+    renderSettings({
+      getSettings: () =>
+        Promise.resolve({
+          apiBaseUrl: 'https://print-api.example.com/api/agent/v1',
+          launchAtLogin: false,
+          startMinimized: true,
+          logLevel: 'info' as const,
+        }),
+      testApiBaseUrl,
+    });
+    await screen.findByRole('button', { name: /reset server address/i }, { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: /test connection/i }));
+    expect(testApiBaseUrl).toHaveBeenCalledWith('https://print-api.example.com/api/agent/v1');
+    expect(await screen.findByText(/reached the agent api/i)).toBeInTheDocument();
+  });
+
   it('toggles the dark-theme switch through onThemeChange', async () => {
     const user = userEvent.setup();
     const onThemeChange = vi.fn();

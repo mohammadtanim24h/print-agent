@@ -375,6 +375,17 @@ class FakeAgentService implements AgentService {
     return { ...this.settings };
   }
 
+  /** Mirrors main: reachability only, nothing stored or paired. */
+  async testApiBaseUrl(url: string): Promise<{ ok: boolean; detail: string }> {
+    const secure = url.trim().startsWith('https://');
+    return secure
+      ? {
+          ok: true,
+          detail: 'Reached the agent API in 42 ms. It asked for device credentials.',
+        }
+      : { ok: false, detail: 'The server address must start with https://.' };
+  }
+
   /** Mirrors main: `null` clears the address and unpairs the device. */
   async setApiBaseUrl(url: string | null): Promise<UiSettings> {
     this.settings = { ...this.settings, apiBaseUrl: url };

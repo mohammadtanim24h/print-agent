@@ -17,6 +17,7 @@ export const Channel = {
   SetLaunchAtLogin: 'settings:set-launch-at-login',
   SettingsUpdate: 'settings:update',
   SettingsSetApiBaseUrl: 'settings:set-api-base-url',
+  SettingsTestApiBaseUrl: 'settings:test-api-base-url',
   HideWindow: 'window:hide',
   QuitApp: 'app:quit',
   AgentSnapshot: 'agent:snapshot',
@@ -57,6 +58,12 @@ export const RequestSchemas = {
   // scheme are validated in main (only https, or http for local testing).
   [Channel.SettingsSetApiBaseUrl]: z.strictObject({
     url: z.string().min(1).max(2048).nullable(),
+  }),
+  // Reachability probe for an address the operator is about to save. Read-only
+  // on the main side: it never stores or pairs. Scheme validated in main like
+  // the set path, so `http://` is refused unless the local-testing flag is on.
+  [Channel.SettingsTestApiBaseUrl]: z.strictObject({
+    url: z.string().min(1).max(2048),
   }),
   [Channel.HideWindow]: noPayload,
   [Channel.QuitApp]: noPayload,

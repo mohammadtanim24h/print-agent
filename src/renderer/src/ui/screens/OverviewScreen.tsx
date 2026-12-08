@@ -1,6 +1,14 @@
 import { useService, useAsync, useSnapshotTick } from '../../services/service-context';
-import type { AgentSnapshot, JobRecord, PrinterInfo } from '../../services/types';
-import { Card, EmptyState, ErrorBanner, KeyVal, LoadingBlock, Timestamp } from '../primitives';
+import type { AgentSnapshot, JobRecord, PrinterInfo, UiSettings } from '../../services/types';
+import {
+  Card,
+  EmptyState,
+  ErrorBanner,
+  KeyVal,
+  LoadingBlock,
+  Timestamp,
+  UnconfiguredServerBanner,
+} from '../primitives';
 import { ConnectionPill, JobStatusPill, PrinterHealthPill } from '../status';
 import { PlugIcon, ReceiptIcon, WarnTriangleIcon } from '../icons';
 
@@ -8,6 +16,7 @@ export type ScreenId = 'overview' | 'setup' | 'printers' | 'jobs' | 'settings' |
 
 interface OverviewData {
   snapshot: AgentSnapshot;
+  settings: UiSettings;
   printers: PrinterInfo[];
   jobs: JobRecord[];
 }
@@ -19,9 +28,17 @@ export function OverviewScreen(props: {
   const tick = useSnapshotTick();
   const state = useAsync<OverviewData>(
     () =>
-      Promise.all([service.getSnapshot(), service.getPrinters(), service.getJobs()]).then(
-        ([snapshot, printers, jobs]) => ({ snapshot, printers: [...printers], jobs: [...jobs] }),
-      ),
+      Promise.all([
+        service.getSnapshot(),
+        service.getSettings(),
+        service.getPrinters(),
+        service.getJobs(),
+      ]).then(([snapshot, settings, printers, jobs]) => ({
+        snapshot,
+        settings,
+        printers: [...printers],
+        jobs: [...jobs],
+      })),
     [service, tick],
   );
 
@@ -37,7 +54,7 @@ export function OverviewScreen(props: {
     );
   }
 
-  const { snapshot, printers, jobs } = state.data;
+  const { snapshot, settings, printers, jobs } = state.data;
   const recent = [...jobs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
   const lastHandoff = [...jobs]
     .filter((j) => j.status === 'completed')
@@ -68,6 +85,14 @@ export function OverviewScreen(props: {
             Open setup
           </button>
         </div>
+      )}
+
+      {settings.apiBaseUrl === null && (
+        <UnconfiguredServerBanner
+          onOpenSettings={() => {
+            props.onNavigate('settings');
+          }}
+        />
       )}
 
       {snapshot.identity === null ? (

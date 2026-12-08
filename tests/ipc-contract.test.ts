@@ -278,6 +278,18 @@ describe('wiring-phase channels', () => {
     expect(schema.safeParse({ url: 'https://x.test', extra: 1 }).success).toBe(false);
   });
 
+  it('registers settings:test-api-base-url with a bounded, non-null url', () => {
+    expect(Channel.SettingsTestApiBaseUrl).toBe('settings:test-api-base-url');
+    const schema = RequestSchemas[Channel.SettingsTestApiBaseUrl];
+    expect(schema.safeParse({ url: 'https://print-api.example.com/api/agent/v1' }).success).toBe(
+      true,
+    );
+    expect(schema.safeParse({ url: '' }).success).toBe(false);
+    expect(schema.safeParse({ url: null }).success).toBe(false);
+    expect(schema.safeParse({ url: `https://x.test/${'a'.repeat(2048)}` }).success).toBe(false);
+    expect(schema.safeParse({ url: 'https://x.test', extra: 1 }).success).toBe(false);
+  });
+
   it('defaults apiBaseUrl to null (unconfigured) for old settings files', () => {
     expect(AppSettingsSchema.parse({ launchAtLogin: false }).apiBaseUrl).toBeNull();
     expect(

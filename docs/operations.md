@@ -243,7 +243,15 @@ Settings screen:
   transport appends `/pair`, `/jobs`, … directly) and use `https://`. After the
   first save the field is read-only; **Reset** clears it and un-pairs the device
   (credentials belong to that server), after which the address can be entered
-  again.
+  again. **Test connection** probes the address (typed or saved) with a single
+  unauthenticated `GET /jobs` — a `401` proves DNS, TLS and the versioned path;
+  nothing is stored and no device credential is sent. Wording for the outcomes
+  (`401` reachable, `404` wrong path, DNS/TLS/firewall failures) is produced in
+  main (`cloud-client/probe.ts`) and displayed verbatim. A rejected address is
+  explained in one operator sentence naming the actual problem (missing
+  `https://`, embedded credentials, query/fragment, incomplete URL); the IPC
+  machine code and Electron's "Error invoking remote method" wrapper are
+  stripped before display.
 - **Launch at login**: also available from the tray menu.
 
 Environment overrides (local/testing only — never set these on restaurant PCs):

@@ -1,16 +1,38 @@
 import { useRef, useState } from 'react';
 import { useAsync, useService, useSnapshotTick } from '../../services/service-context';
-import type { AgentSnapshot, PairResult } from '../../services/types';
-import { Card, ErrorBanner, KeyVal, LoadingBlock, Timestamp } from '../primitives';
+import type { AgentSnapshot, PairResult, UiSettings } from '../../services/types';
+import {
+  Card,
+  ErrorBanner,
+  KeyVal,
+  LoadingBlock,
+  Timestamp,
+  UnconfiguredServerBanner,
+} from '../primitives';
 import { ConnectionPill } from '../status';
 import { ConfirmDialog } from '../ConfirmDialog';
 
 const CODE_LENGTH = 8;
 
-export function SetupScreen(props: { readonly onPaired?: () => void }): React.JSX.Element {
+interface SetupData {
+  snapshot: AgentSnapshot;
+  settings: UiSettings;
+}
+
+export function SetupScreen(props: {
+  readonly onPaired?: () => void;
+  readonly onOpenSettings?: () => void;
+}): React.JSX.Element {
   const service = useService();
   const tick = useSnapshotTick();
-  const snapshotState = useAsync<AgentSnapshot>(() => service.getSnapshot(), [service, tick]);
+  const snapshotState = useAsync<SetupData>(
+    () =>
+      Promise.all([service.getSnapshot(), service.getSettings()]).then(([snapshot, settings]) => ({
+        snapshot,
+        settings,
+      })),
+    [service, tick],
+  );
 
   const [code, setCode] = useState('');
   const [pairing, setPairing] = useState(false);
@@ -30,7 +52,7 @@ export function SetupScreen(props: { readonly onPaired?: () => void }): React.JS
       />
     );
   }
-  const snapshot = snapshotState.data;
+  const { snapshot, settings } = snapshotState.data;
 
   const formatCode = (raw: string): string =>
     raw
@@ -85,6 +107,10 @@ export function SetupScreen(props: { readonly onPaired?: () => void }): React.JS
           <ConnectionPill state={snapshot.connection} />
         </div>
       </header>
+
+      {settings.apiBaseUrl === null && (
+        <UnconfiguredServerBanner onOpenSettings={props.onOpenSettings} />
+      )}
 
       {snapshot.identity !== null ? (
         <>

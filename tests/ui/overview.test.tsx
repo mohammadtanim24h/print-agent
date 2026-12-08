@@ -82,6 +82,25 @@ describe('OverviewScreen', () => {
     expect(screen.getAllByText('Kitchen ticket').length).toBeGreaterThan(0);
   });
 
+  it('prompts for the server address on a fresh install and routes to settings', async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    const service = makeService();
+    await service.unpair();
+    renderWithService(<OverviewScreen onNavigate={onNavigate} />, service);
+    expect(await screen.findByText(/no server address set yet/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /open settings/i }));
+    expect(onNavigate).toHaveBeenCalledWith('settings');
+  });
+
+  it('hides the server prompt once an address is configured', async () => {
+    const service = makeService();
+    await service.setApiBaseUrl('https://print.example.com/api/agent/v1');
+    renderWithService(<OverviewScreen onNavigate={() => undefined} />, service);
+    expect(await screen.findByText('Trattoria Bella (demo)')).toBeInTheDocument();
+    expect(screen.queryByText(/no server address set yet/i)).toBeNull();
+  });
+
   it('shows an empty state when there are no jobs', async () => {
     const service = makeService({ getJobs: () => Promise.resolve([]) });
     renderWithService(<OverviewScreen onNavigate={() => undefined} />, service);

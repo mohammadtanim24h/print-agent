@@ -50,6 +50,7 @@ export function createProductionService(): AgentService {
       return toUiSettings(applied);
     },
     setApiBaseUrl: async (url) => toUiSettings(await bridge.setApiBaseUrl(url)),
+    testApiBaseUrl: (url) => bridge.testApiBaseUrl(url),
     getDiagnostics: () => bridge.getDiagnostics(),
     runConnectivityChecks: () => bridge.runConnectivityChecks(),
     getRecentLogs: () => bridge.getRecentLogs(),

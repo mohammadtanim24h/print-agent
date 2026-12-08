@@ -7,6 +7,7 @@ import type {
   PairResult,
   PrinterDraft,
   PrinterInfo,
+  ServerProbeResult,
   TestPrintResult,
   UiSettings,
 } from './types';
@@ -52,6 +53,8 @@ export interface AgentService {
   updateSettings(patch: Partial<UiSettings>): Promise<UiSettings>;
   /** Sets the cloud API base URL once; `null` resets it and unpairs the device. */
   setApiBaseUrl(url: string | null): Promise<UiSettings>;
+  /** Reachability probe of a candidate address; stores and pairs nothing. */
+  testApiBaseUrl(url: string): Promise<ServerProbeResult>;
 
   getDiagnostics(): Promise<DiagnosticsReport>;
   runConnectivityChecks(): Promise<readonly ConnectivityCheck[]>;

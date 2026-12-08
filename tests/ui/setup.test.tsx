@@ -38,6 +38,26 @@ describe('SetupScreen', () => {
     expect(input).toHaveValue('ABC12345');
   });
 
+  it('prompts for the server address before pairing', async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    const service = makeService();
+    await service.unpair();
+    renderWithService(<SetupScreen onOpenSettings={onOpenSettings} />, service);
+    expect(await screen.findByText(/no server address set yet/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /open settings/i }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
+  it('hides the server prompt once an address is configured', async () => {
+    const service = makeService();
+    await service.setApiBaseUrl('https://print.example.com/api/agent/v1');
+    await service.unpair();
+    renderWithService(<SetupScreen />, service);
+    expect(await screen.findByText(/pair with your restaurant/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no server address set yet/i)).toBeNull();
+  });
+
   it('pairs successfully and calls onPaired', async () => {
     const user = userEvent.setup();
     const onPaired = vi.fn();

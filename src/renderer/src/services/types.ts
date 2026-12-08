@@ -92,6 +92,13 @@ export type PairResult =
   | { readonly ok: true; readonly identity: AgentIdentity }
   | { readonly ok: false; readonly reason: PairFailureReason; readonly message: string };
 
+/** Result of the Settings "Test connection" probe. `ok` means the host
+ *  answered as the agent API; it says nothing about pairing or printing. */
+export interface ServerProbeResult {
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
 export interface TestPrintResult {
   readonly ok: boolean;
   readonly detail: string;

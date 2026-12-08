@@ -71,6 +71,29 @@ export function ErrorBanner(props: {
   );
 }
 
+/**
+ * First-run hint. The cloud address is entered by the operator on Settings and
+ * stored in settings.json, so an unconfigured install can neither pair nor
+ * receive jobs — say so before the operator starts looking at pairing codes.
+ */
+export function UnconfiguredServerBanner(props: {
+  readonly onOpenSettings?: (() => void) | undefined;
+}): React.JSX.Element {
+  return (
+    <div className="banner banner-warn banner-centered">
+      <span className="banner-text">
+        No server address set yet. This PC cannot connect, pair, or receive jobs until the cloud
+        address is entered in Settings → Server.
+      </span>
+      {props.onOpenSettings !== undefined && (
+        <button type="button" className="btn btn-sm" onClick={props.onOpenSettings}>
+          Open settings
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Field(props: {
   readonly label: string;
   readonly hint?: string;

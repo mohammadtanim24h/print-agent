@@ -406,6 +406,14 @@ body {
   margin-bottom: 10px;
 }
 
+/* Card body with one rhythm: field, note, action row and result banners all
+ * share the same vertical gap instead of relying on each child's margins. */
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .stat-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -910,6 +918,12 @@ body {
 .banner .btn {
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* Hint banner with a trailing action: center the text against the button
+ * instead of pinning it to the top edge. */
+.banner-centered {
+  align-items: center;
 }
 
 .banner-text {

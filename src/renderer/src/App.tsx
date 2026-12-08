@@ -116,6 +116,9 @@ export function App(): React.JSX.Element {
             onPaired={() => {
               navigate('overview');
             }}
+            onOpenSettings={() => {
+              navigate('settings');
+            }}
           />
         )}
         {screen === 'printers' && <PrintersScreen />}

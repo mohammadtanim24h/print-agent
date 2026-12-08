@@ -92,8 +92,11 @@ function assertSecureBaseUrl(baseUrl: string, allowInsecure: boolean): string {
  */
 export function normalizeApiBaseUrl(raw: string, allowInsecureHttp = false): string {
   const trimmed = raw.trim();
-  if (trimmed === '' || trimmed.length > MAX_BASE_URL_CHARS) {
-    throw new CloudError('insecure_transport', 'base URL is empty or too long');
+  if (trimmed === '') {
+    throw new CloudError('insecure_transport', 'base URL is empty');
+  }
+  if (trimmed.length > MAX_BASE_URL_CHARS) {
+    throw new CloudError('insecure_transport', 'base URL is too long');
   }
   const base = assertSecureBaseUrl(trimmed, allowInsecureHttp);
   let url: URL;
@@ -109,6 +112,30 @@ export function normalizeApiBaseUrl(raw: string, allowInsecureHttp = false): str
     throw new CloudError('insecure_transport', 'base URL must not carry a query or fragment');
   }
   return base.replace(/\/+$/, '');
+}
+
+const SHAPE_HINT =
+  'That does not look like a complete web address. It should start with https://, like https://print-api.example.com/api/agent/v1.';
+
+const INVALID_BASE_URL_MESSAGES: Readonly<Record<string, string>> = {
+  'base URL must use https':
+    'The server address must start with https:// — plain http:// is not allowed.',
+  'insecure HTTP is forbidden in production builds':
+    'The server address must start with https:// — plain http:// is not allowed.',
+  'base URL must not embed credentials':
+    'Remove the username and password from the address.',
+  'base URL must not carry a query or fragment':
+    'Remove everything from ? or # onwards — enter only the base address.',
+  'base URL is empty': 'Enter the server address.',
+  'base URL is too long': 'That address is too long. Paste only the server base address.',
+};
+
+/** Operator-facing wording for a rejected address (agent-authored, so it is
+ *  safe to display verbatim). Unknown details fall back to the shape hint. */
+export function describeInvalidBaseUrl(detail: unknown): string {
+  return typeof detail === 'string' && detail in INVALID_BASE_URL_MESSAGES
+    ? (INVALID_BASE_URL_MESSAGES[detail] as string)
+    : SHAPE_HINT;
 }
 
 /** Per-request resolution; unconfigured is its own failure code so the UI and

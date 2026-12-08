@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { ipcErrorMessage } from '../../services/errors';
 import { useAsync, useService, useSnapshotTick } from '../../services/service-context';
-import type { LogLevel, UiSettings } from '../../services/types';
+import type { LogLevel, ServerProbeResult, UiSettings } from '../../services/types';
 import type { Theme } from '../../App';
 import { Card, ErrorBanner, Field, LoadingBlock } from '../primitives';
 import { ConnectionPill } from '../status';
@@ -28,6 +29,8 @@ export function SettingsScreen(props: {
   const [savingServer, setSavingServer] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<ServerProbeResult | null>(null);
 
   if (settingsState.loading || snapshotState.loading) {
     return <LoadingBlock />;
@@ -64,6 +67,7 @@ export function SettingsScreen(props: {
     setSavingServer(true);
     setServerError(null);
     setSavedNote(false);
+    setProbeResult(null);
     void service
       .setApiBaseUrl(serverDraft.trim())
       .then(() => {
@@ -73,7 +77,26 @@ export function SettingsScreen(props: {
       })
       .catch((e: unknown) => {
         setSavingServer(false);
-        setServerError(e instanceof Error ? e.message : String(e));
+        setServerError(
+          ipcErrorMessage(e, 'Could not save the server address. Check it and try again.'),
+        );
+      });
+  };
+
+  /** Reachability only — saving and pairing stay separate, explicit steps. */
+  const probeServer = (url: string): void => {
+    setProbing(true);
+    setProbeResult(null);
+    setServerError(null);
+    void service
+      .testApiBaseUrl(url.trim())
+      .then((result) => {
+        setProbing(false);
+        setProbeResult(result);
+      })
+      .catch((e: unknown) => {
+        setProbing(false);
+        setServerError(ipcErrorMessage(e, 'Could not test the connection. Try again.'));
       });
   };
 
@@ -82,6 +105,7 @@ export function SettingsScreen(props: {
     setSavingServer(true);
     setServerError(null);
     setSavedNote(false);
+    setProbeResult(null);
     void service
       .setApiBaseUrl(null)
       .then(() => {
@@ -91,7 +115,9 @@ export function SettingsScreen(props: {
       })
       .catch((e: unknown) => {
         setSavingServer(false);
-        setServerError(e instanceof Error ? e.message : String(e));
+        setServerError(
+          ipcErrorMessage(e, 'Could not reset the server address. Try again.'),
+        );
       });
   };
 
@@ -116,75 +142,107 @@ export function SettingsScreen(props: {
       )}
 
       <Card title="Server">
-        {settings.apiBaseUrl === null ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveServer();
-            }}
-          >
-            <Field
-              label="Server address"
-              hint="Full address of your print API, including the version path — for example https://print-api.example.com/api/agent/v1."
+        <div className="card-stack">
+          {settings.apiBaseUrl === null ? (
+            <form
+              className="card-stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveServer();
+              }}
             >
-              <input
-                className="input mono"
-                value={serverDraft}
-                onChange={(e) => {
-                  setServerDraft(e.target.value);
-                  setServerError(null);
-                }}
-                placeholder="https://print-api.example.com/api/agent/v1"
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={serverError !== null}
-                disabled={savingServer}
-              />
-            </Field>
-            <p className="footnote">
-              This is set once, then locked. Resetting it unpairs the device, because its
-              credentials belong to that server.
-            </p>
-            <div className="card-actions">
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={savingServer || serverDraft.trim() === ''}
+              <Field
+                label="Server address"
+                hint="Full address of your print API, including the version path — for example https://print-api.example.com/api/agent/v1."
               >
-                {savingServer ? 'Saving…' : 'Save server address'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <>
-            <Field
-              label="Server address"
-              hint="Configured on this PC. Reset it to enter a different address."
+                <input
+                  className="input mono"
+                  value={serverDraft}
+                  onChange={(e) => {
+                    setServerDraft(e.target.value);
+                    setServerError(null);
+                  }}
+                  placeholder="https://print-api.example.com/api/agent/v1"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={2048}
+                  aria-invalid={serverError !== null}
+                  disabled={savingServer}
+                />
+              </Field>
+              <p className="footnote">
+                This is set once, then locked. Resetting it unpairs the device, because its
+                credentials belong to that server.
+              </p>
+              <div className="card-actions">
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={savingServer || serverDraft.trim() === ''}
+                >
+                  {savingServer ? 'Saving…' : 'Save server address'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={probing || savingServer || serverDraft.trim() === ''}
+                  onClick={() => {
+                    probeServer(serverDraft);
+                  }}
+                >
+                  {probing ? 'Testing…' : 'Test connection'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <Field
+                label="Server address"
+                hint="Configured on this PC. Reset it to enter a different address."
+              >
+                <input
+                  className="input mono"
+                  value={settings.apiBaseUrl}
+                  readOnly
+                  aria-readonly="true"
+                  spellCheck={false}
+                />
+              </Field>
+              <div className="card-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={probing || savingServer}
+                  onClick={() => {
+                    probeServer(settings.apiBaseUrl ?? '');
+                  }}
+                >
+                  {probing ? 'Testing…' : 'Test connection'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  disabled={savingServer}
+                  onClick={() => {
+                    setConfirmReset(true);
+                  }}
+                >
+                  Reset server address…
+                </button>
+              </div>
+            </>
+          )}
+          {probeResult !== null && (
+            <div
+              className={`banner ${probeResult.ok ? 'banner-success' : 'banner-warn'}`}
+              role="status"
             >
-              <input
-                className="input mono"
-                value={settings.apiBaseUrl}
-                readOnly
-                aria-readonly="true"
-                spellCheck={false}
-              />
-            </Field>
-            <div className="card-actions">
-              <button
-                type="button"
-                className="btn btn-danger-ghost"
-                disabled={savingServer}
-                onClick={() => {
-                  setConfirmReset(true);
-                }}
-              >
-                Reset server address…
-              </button>
+              <span className="banner-text">{probeResult.detail}</span>
             </div>
-          </>
-        )}
-        {serverError !== null && <ErrorBanner message={serverError} />}
+          )}
+          {serverError !== null && <ErrorBanner message={serverError} />}
+        </div>
       </Card>
 
       {confirmReset && (

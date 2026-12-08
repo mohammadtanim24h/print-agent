@@ -17,6 +17,7 @@ import type {
   PairResult,
   PrinterDraft,
   PrinterInfo,
+  ServerProbeResult,
   TestPrintResult,
 } from '../renderer/src/services/types';
 
@@ -36,6 +37,9 @@ const api = {
   /** `null` resets the address (main wipes the pairing first). */
   setApiBaseUrl: (url: string | null): Promise<AppSettings> =>
     ipcRenderer.invoke(Channel.SettingsSetApiBaseUrl, { url }),
+  /** Reachability probe only: stores nothing, pairs nothing, sends no credential. */
+  testApiBaseUrl: (url: string): Promise<ServerProbeResult> =>
+    ipcRenderer.invoke(Channel.SettingsTestApiBaseUrl, { url }),
   hideWindow: (): Promise<void> => ipcRenderer.invoke(Channel.HideWindow),
   quitApp: (): Promise<void> => ipcRenderer.invoke(Channel.QuitApp),
   getSnapshot: (): Promise<AgentSnapshot> => ipcRenderer.invoke(Channel.AgentSnapshot),
