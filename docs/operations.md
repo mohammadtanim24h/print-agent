@@ -17,7 +17,8 @@ release engineers.
    (`Settings → Printing → Add agent`, code TTL 10 min, single use).
 4. Add printers in the web app (transport kind, IP/port or Windows printer name,
    station), then run **Test print** per printer from the agent tray UI.
-5. Health is visible in web app `Settings → Printing → Agents` (heartbeat ≤ 90 s old).
+5. Health is visible in web app `Settings → Printing → Agents` (heartbeat ≤ 30 s old —
+   the agent sends one every 10 s, so three missed beats read as offline).
 
 Site network prerequisites: outbound TCP 443 (wss+https) to `*.saas-host`; outbound TCP
 9100 to printer IPs on the local LAN; no inbound rules; NTP-synchronized clock
@@ -133,7 +134,7 @@ as the belt-and-braces step.
 
 | Signal                                                 | Alert                               |
 | ------------------------------------------------------ | ----------------------------------- |
-| Agent heartbeat absent ≥ 5 min                         | Warn (per agent)                    |
+| Agent heartbeat absent ≥ 30 s                          | Warn (per agent)                    |
 | `failed` ack rate > 5% / 15 min per restaurant         | Page                                |
 | `ambiguous` rate > 2%                                  | Page (indicates crashes/power loss) |
 | Queue age (issued → accepted) > 60 s with agent online | Warn                                |
