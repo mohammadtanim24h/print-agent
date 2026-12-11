@@ -108,7 +108,9 @@ with a connected agent:
 
 ## 5. Heartbeats & offline detection (§3.2)
 
-- The agent sends §3.2 frames every ~30 s ± 10 % jitter, `connection: "wss"`.
+- The agent sends §3.2 frames every ~10 s ± 10 % jitter, `connection: "wss"`.
+  Three missed beats equal the 30 s offline threshold below; the agent's
+  redial backoff is capped at 15 s, so a blip recovers inside one window.
 - The daemon validates and applies them exactly like `POST /heartbeat`:
   update `last_seen_at`, `agent_version`, `queue_depth`, and the per-printer
   `health` rows. Implementation: enqueue to a Redis list drained by an
@@ -123,11 +125,11 @@ with a connected agent:
   validated with the same rule set but not stored (api-contract §7 note 12).
   If/when printer-health persistence is wanted, it must be added to BOTH
   paths in the same change.
-- Offline detection stays §7 note 7: no heartbeat (REST or WSS) for > 90 s →
+- Offline detection stays §7 note 7: no heartbeat (REST or WSS) for > 30 s →
   `last_seen_at` staleness → `online: false`. No per-socket session registry
   is authoritative for online state.
-- Silence handling: the agent pings every ~30 s and kills the socket after
-  90 s without a pong; the daemon must answer ws-level pings (RFC 6455
+- Silence handling: the agent pings every ~10 s and kills the socket after
+  30 s without a pong; the daemon must answer ws-level pings (RFC 6455
   default in Workerman) and may ping outbound too. No app-level `ping`
   envelope is used.
 
@@ -156,7 +158,7 @@ with a connected agent:
   results — static fields only, never tokens or envelope payloads.
 - Counters (prometheus or log-aggregated): upgrades accepted/rejected,
   active sockets per restaurant, claim success/failure, heartbeat age
-  distribution. Alert if any connected restaurant's heartbeat age > 90 s
+  distribution. Alert if any connected restaurant's heartbeat age > 30 s
   while a socket is open (daemon-side liveness bug signature).
 
 ## 9. Acceptance criteria

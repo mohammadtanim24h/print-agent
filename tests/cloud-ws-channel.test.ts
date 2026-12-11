@@ -209,10 +209,10 @@ describe('ws-channel robustness', () => {
     });
     h.channel.start();
     h.sockets[0]?.serverOpen();
-    expect(h.scheduler.nextDelay()).toBe(30_000); // ~30s ± jitter (random=0.5 → exact)
+    expect(h.scheduler.nextDelay()).toBe(10_000); // ~10s ± jitter (random=0.5 → exact)
     await expect(h.scheduler.runNext()).resolves.toBeUndefined(); // must not throw
     expect(h.sockets[0]?.sent).toEqual([]);
-    expect(h.scheduler.nextDelay()).toBe(30_000); // chain survived
+    expect(h.scheduler.nextDelay()).toBe(10_000); // chain survived
   });
 
   it('an auth-failed listener that redials is not followed by a phantom backoff dial', () => {
@@ -280,7 +280,7 @@ describe('ws-channel inbound frames', () => {
 });
 
 describe('ws-channel heartbeat + watchdog', () => {
-  it('sends §3.2 heartbeats every 30 s with connection "wss" and live facts', async () => {
+  it('sends §3.2 heartbeats every 10 s with connection "wss" and live facts', async () => {
     const scheduler = new ManualScheduler();
     const sockets: FakeSocket[] = [];
     const channel = createWssChannel({
@@ -297,7 +297,7 @@ describe('ws-channel heartbeat + watchdog', () => {
       schedule: scheduler.schedule,
       random: () => 0.5,
       // Keep the keepalive timer out of the scheduler so nextDelay reflects
-      // only the heartbeat cadence (it shares the 30 s default).
+      // only the heartbeat cadence (it shares the 10 s default).
       pingIntervalMs: 10_000_000,
       wsFactory: (url, options) => {
         const s = new FakeSocket(url, options);
@@ -307,8 +307,8 @@ describe('ws-channel heartbeat + watchdog', () => {
     });
     channel.start();
     sockets[0]?.serverOpen();
-    // First heartbeat is scheduled 30 s after open (jitter 1.0 with random 0.5).
-    expect(scheduler.nextDelay()).toBe(30_000);
+    // First heartbeat is scheduled 10 s after open (jitter 1.0 with random 0.5).
+    expect(scheduler.nextDelay()).toBe(10_000);
     await scheduler.runNext();
     expect(sockets[0]?.sent).toHaveLength(1);
     const parsed = HeartbeatSchema.parse(JSON.parse(sockets[0]?.sent[0] ?? '{}'));
@@ -320,22 +320,22 @@ describe('ws-channel heartbeat + watchdog', () => {
       connection: 'wss',
     });
     // Cadence repeats.
-    expect(scheduler.nextDelay()).toBe(30_000);
+    expect(scheduler.nextDelay()).toBe(10_000);
   });
 
-  it('pings on the keepalive tick and terminates after 90 s of silence', async () => {
-    // Heartbeat timer disabled: it shares the 30 s delay and would interleave
+  it('pings on the keepalive tick and terminates after 30 s of silence', async () => {
+    // Heartbeat timer disabled: it shares the 10 s delay and would interleave
     // with the keepalive tick in the manual scheduler.
     const h = makeChannelHarness({ heartbeatIntervalMs: 3_600_000 });
     h.channel.start();
     h.sockets[0]?.serverOpen();
-    // tick 1 at 30 s: ping (last activity = open time = 0)
+    // tick 1 at 10 s: ping (last activity = open time = 0)
     await h.scheduler.runNext();
     expect(h.sockets[0]?.pingCount).toBe(1);
-    // tick 2 at 60 s: still within the 90 s window → ping again
+    // tick 2 at 20 s: still within the 30 s window → ping again
     await h.scheduler.runNext();
     expect(h.sockets[0]?.pingCount).toBe(2);
-    // tick 3 at 90 s: silence window reached → terminate (fires close 1006)
+    // tick 3 at 30 s: silence window reached → terminate (fires close 1006)
     await h.scheduler.runNext();
     expect(h.sockets[0]?.pingCount).toBe(2); // no ping on the terminating tick
     expect(h.scheduler.pendingCount).toBe(1); // the backoff redial
@@ -345,14 +345,14 @@ describe('ws-channel heartbeat + watchdog', () => {
     const h = makeChannelHarness({ heartbeatIntervalMs: 3_600_000 });
     h.channel.start();
     h.sockets[0]?.serverOpen();
-    await h.scheduler.runNext(); // t=30: ping
+    await h.scheduler.runNext(); // t=10: ping
     h.sockets[0]?.emit('pong');
-    h.scheduler.nowMs += 25_000; // t=55
-    await h.scheduler.runNext(); // t=60: ping again (30 s since last activity)
+    h.scheduler.nowMs += 10_000; // t=20
+    await h.scheduler.runNext(); // t=20: ping again (10 s since last activity)
     expect(h.sockets[0]?.pingCount).toBe(2);
     h.sockets[0]?.serverMessage('{"type":"ping"}');
-    h.scheduler.nowMs += 25_000; // t=85
-    await h.scheduler.runNext(); // t=90: 5 s since last frame → ping, not terminate
+    h.scheduler.nowMs += 5_000; // t=25
+    await h.scheduler.runNext(); // t=30: 10 s since last frame → ping, not terminate
     expect(h.sockets[0]?.pingCount).toBe(3);
   });
 });

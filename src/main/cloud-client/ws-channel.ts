@@ -23,11 +23,15 @@ import type { HeartbeatSample, TransportAuth, WssChannelLike, WssChannelState } 
 export const WS_AUTH_CLOSE_CODE = 4401;
 
 const WS_OPEN = 1;
-const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
-const DEFAULT_PING_INTERVAL_MS = 30_000;
-const DEFAULT_DEAD_SILENCE_MS = 90_000;
+// Cadence is tuned so the server's §7 note 7 offline verdict (30 s of
+// last_seen_at staleness) lands well inside a minute: three missed 10 s
+// heartbeats equal the threshold, and a dropped socket redials within the
+// 15 s cap rather than flapping online/offline for a full minute.
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 10_000;
+const DEFAULT_PING_INTERVAL_MS = 10_000;
+const DEFAULT_DEAD_SILENCE_MS = 30_000;
 const DEFAULT_MAX_FRAME_BYTES = 1024 * 1024;
-const DEFAULT_MAX_BACKOFF_MS = 60_000;
+const DEFAULT_MAX_BACKOFF_MS = 15_000;
 const DEFAULT_AUTH_REDIAL_FLOOR_MS = 5_000;
 const BASE_BACKOFF_MS = 1_000;
 

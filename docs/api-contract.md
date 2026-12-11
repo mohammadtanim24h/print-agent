@@ -56,7 +56,7 @@ rejected, not ignored, within `data` payloads (envelope may gain additive fields
   Socket semantics: the server closes with **`4401`** for auth failures (invalid/
   expired/revoked token, or an HTTP 401 upgrade rejection); the agent then refreshes
   credentials and redials. All other closes reconnect with exponential backoff. The
-  agent sends ws-level pings every ~30 s and treats 90 s without a pong as a dead
+  agent sends ws-level pings every ~10 s and treats 30 s without a pong as a dead
   connection. Jobs pushed over WSS are claimed on send (mirroring the pull-claim,
   §7 note 6); agent acks remain the only path to terminal states.
 - Auth: `Authorization: Bearer <device_token>` (pairing-issued, rotated; short TTL
@@ -313,14 +313,16 @@ overloading `completed`.
 ```
 
 Missed heartbeats (≥ 3) mark the agent `offline` server-side.
-**§7 note 7 supersedes the miss counter:** offline = no heartbeat for > 90 s
+**§7 note 7 supersedes the miss counter:** offline = no heartbeat for > 30 s
 (`last_seen_at` staleness).
 **Amended 2026-10-30 (polling mode):** with WSS deferred, polling-mode agents
 run the job poll every **~3 s ± 10 % jitter** and piggyback the §3.2 heartbeat
 on each cycle via `POST /heartbeat` (`connection: "poll"`) — ~40 req/min per
-device total, within the §7.1 rate limit. The > 90 s staleness rule is
+device total, within the §7.1 rate limit. The > 30 s staleness rule is
 unchanged (a 3 s cadence only makes it sharper). WSS-connected agents keep the
-~30 s socket heartbeat cadence.
+~10 s socket heartbeat cadence — three missed beats equal the 30 s threshold,
+and the agent's redial backoff is capped at 15 s so a dropped socket recovers
+inside that window instead of flapping online/offline for a minute.
 
 ### 3.3 REST endpoints (fallback + control plane)
 
@@ -475,7 +477,7 @@ cp437/cp850 (R-VAL-1).
   job delivered over WSS == job delivered over the poll batch (idempotent by
   `job_id`+`attempt`, where `attempt` is the §2 envelope's delivery-attempt
   counter echoed by the agent) / revoke + config_update over WSS / oversized frame dropped /
-  90 s silence → agent reconnects.
+  30 s silence → agent reconnects (redial backoff capped at 15 s).
 
 ## 7. Server implementation notes & deviations (servepro-api, 2026-10-24)
 
@@ -539,7 +541,7 @@ plane; an unpaired agent never dials.
    counter, and per-batch locking; expired leases are re-claimable; attempts
    ≥ 3 auto-fail with `max_attempts_exceeded`; a job whose printer was disabled
    fails at claim time with `printer_disabled` instead of being delivered.
-7. **Offline detection** — `last_seen_at` staleness (> 90 s) replaces the
+7. **Offline detection** — `last_seen_at` staleness (> 30 s) replaces the
    3-missed-heartbeat counter (no WSS). Surface: `GET /api/agent-devices`
    `online: bool`.
 8. **Refresh rotation hardening** — replaying an already-rotated refresh token
@@ -643,7 +645,7 @@ plane; an unpaired agent never dials.
      silently ignored and never fail the heartbeat. The dashboard `GET
      /api/printers` serialization derives a SERVER-side staleness verdict
      `health_state` — the raw `last_health` while `last_health_at` is
-     within `printing.heartbeat.stale_after` (90 s, the §7 note 7
+     within `printing.heartbeat.stale_after` (30 s, the §7 note 7
      device-offline threshold, config-referenced, never re-hardcoded),
      otherwise the literal string `stale`, `null` when never reported.
      Dashboard clients must key badges off `health_state` and never
@@ -803,7 +805,7 @@ plane; an unpaired agent never dials.
    `printer_id`, `order_id`, `doc_type`, `idempotency_key`):
    `true` when at least one ACTIVE `agent_devices` row of the restaurant
    has a fresh heartbeat per the §7 note 7 staleness definition
-   (`last_seen_at` within `printing.heartbeat.stale_after`, 90 s — the
+   (`last_seen_at` within `printing.heartbeat.stale_after`, 30 s — the
    same `AgentDevice::isOnline()` verdict that drives
    `GET /api/agent-devices` `online`); `false` when the device is stale,
    revoked (only `status = active` counts), or when the restaurant has no
