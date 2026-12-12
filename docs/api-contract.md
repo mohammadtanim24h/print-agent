@@ -201,12 +201,11 @@ receipt totals entries carry the per-deployment ISO 4217 code as the
 optional `currency` key (string<=8) on the wire — never a symbol
 (thermal-printer font safety). The agent takes the FIRST totals entry
 carrying the key as the doc-wide code and renders the item section as a
-table: a bold QTY / ITEM / PRICE(CODE) header row ("PRICE(BDT)") above
-right-aligned qty/price columns; item rows, totals and payments render
+table: a bold QTY / ITEM / AMOUNT(CODE) header row ("AMOUNT(BDT)") above
+right-aligned qty/amount columns; item rows, totals and payments render
 bare amounts (the code appears once in the header, so repeating it per
-row adds width without information). Absent key → bare "PRICE" header,
-rows byte-identical to the legacy two-column layout apart from the
-header row. CURRENCY_CODE is a REQUIRED
+row adds width without information). Absent key → bare "AMOUNT" header.
+CURRENCY_CODE is a REQUIRED
 deployment env variable with NO fallback value: a deployment that boots
 with it unset or blank fails at boot with an error naming the variable
 (HTTP, artisan, queue workers, and the agent WSS daemon all refuse to
@@ -216,6 +215,15 @@ only: line items and payments never carry the key. The blank-value
 key-omit on the wire (contract rule: explicit nulls never hit the
 wire) survives only as a builder-level safety, never reachable in a
 booted app.
+
+ITEM AMOUNTS (2026-12-12): the amount column carries the line's EXTENDED
+price (qty × unit_price), so printed item rows add up to the printed
+Subtotal. Rows with qty > 1 print an indented "@ 12.50 each" sub-line
+under the name so the unit price stays visible; qty 1 rows print no
+sub-line. Wire unchanged: lines still carry only `unit_price` (integer
+minor units) and are never sent a line total. No per-line discounts exist;
+if they are introduced, the amount must move to a server-sent
+`line_total` (a discounted line's amount is not qty × unit_price).
 DEPLOY-ORDER — single combined agent-release gate (quick 261125-rxb,
 merging the currency gate with the raised byte caps and the
 already-pending agent items): ONE print-agent release must carry ALL of
@@ -467,10 +475,10 @@ cp437/cp850 (R-VAL-1).
 - Doc schema (2026-11-25 additions; presentation moved 2026-12-03): totals
   `currency` accepted ≤ 8 bytes / rejected > 8 bytes or unknown keys; raised caps
   (`order_time` 64, totals `label` 64, footer lines 96) accepted at-cap / rejected
-  over-cap; renderer emits the `QTY ITEM PRICE(BDT)` table header when the totals
-  carry `currency` (bare `PRICE` without) with right-aligned qty/price columns and
-  bare totals; absent `currency` rows are byte-identical to the legacy layout apart
-  from the header row; non-encodable text fails
+  over-cap; renderer emits the `QTY ITEM AMOUNT(BDT)` table header when the totals
+  carry `currency` (bare `AMOUNT` without) with right-aligned qty/amount columns and
+  bare totals; item amounts are qty × unit_price and multi-qty rows add an
+  `@ x each` sub-line; non-encodable text fails
   with `text_not_encodable`; zero-panic fuzz corpus including bn/ar/ja
   strings.
 - WSS: upgrade with a valid token / with a bad token (4401 or 401 upgrade rejection) /

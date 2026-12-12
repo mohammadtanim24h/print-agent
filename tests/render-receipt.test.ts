@@ -109,14 +109,16 @@ describe('customer receipt template', () => {
     expect(t).not.toContain('2026-10-22 10:00:00');
   });
 
-  it('puts item text and price on one physical line (two columns)', () => {
+  it('prints the extended line total, with the unit price on a sub-line', () => {
     const r = renderDoc('customer_receipt', makeDoc(), makeRenderProfile());
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const line = texts(r.bytes).find((t) => t.includes('Coffee'));
+    const rendered = texts(r.bytes);
+    const line = rendered.find((t) => t.includes('Coffee'));
     if (line === undefined) throw new Error('expected a Coffee line');
     expect(line).toContain('2 x Coffee');
-    expect(line.endsWith('12.00')).toBe(true);
+    expect(line.trimEnd().endsWith('24.00')).toBe(true); // 2 × 12.00, not 12.00
+    expect(rendered.some((t) => t.includes('@ 12.00 each'))).toBe(true);
   });
 
   it('wraps long item names onto continuation lines', () => {
@@ -166,7 +168,7 @@ describe('customer receipt template', () => {
     expect(t).toContain('19.00');
   });
 
-  it('renders a QTY/ITEM/PRICE(BDT) header once; rows and totals stay bare', () => {
+  it('renders a QTY/ITEM/AMOUNT(BDT) header once; rows and totals stay bare', () => {
     // Currency moved into the table header (2026-12-03): the doc-wide code
     // comes from the first totals entry carrying `currency` and appears
     // exactly once; item rows and totals render bare amounts.
@@ -181,32 +183,47 @@ describe('customer receipt template', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const rendered = texts(r.bytes);
-    const header = rendered.find((t) => t.includes('PRICE(BDT)'));
-    if (header === undefined) throw new Error('expected a PRICE(BDT) header');
+    const header = rendered.find((t) => t.includes('AMOUNT(BDT)'));
+    if (header === undefined) throw new Error('expected an AMOUNT(BDT) header');
     expect(header.includes('QTY')).toBe(true);
     expect(header.includes('ITEM')).toBe(true);
     expect(rendered.filter((t) => t.includes('BDT')).length).toBe(1); // header only
     const priceLine = rendered.find((t) => t.includes('Margherita'));
     if (priceLine === undefined) throw new Error('expected an item row');
-    expect(priceLine.trimEnd().endsWith('250.00')).toBe(true);
+    expect(priceLine.trimEnd().endsWith('500.00')).toBe(true); // 2 × 250.00
+    expect(rendered.some((t) => t.includes('@ 250.00 each'))).toBe(true);
+    // qty 1 rows get no unit-price sub-line.
+    expect(rendered.filter((t) => t.includes('@ ')).length).toBe(1);
     const totalLine = rendered.find((t) => t.includes('503.00'));
     if (totalLine === undefined) throw new Error('expected a totals line');
     expect(totalLine.trimEnd().endsWith('503.00')).toBe(true);
 
-    // No totals currency → bare "PRICE" header.
+    // No totals currency → bare "AMOUNT" header.
     const without = makeDoc({
-      lines: [{ text: 'Margherita Pizza', qty: 2, unit_price: 25000, emphasis: 'none', align: 'left' }],
+      lines: [
+        { text: 'Margherita Pizza', qty: 2, unit_price: 25000, emphasis: 'none', align: 'left' },
+      ],
     });
     const r2 = renderDoc('customer_receipt', without, makeRenderProfile());
     expect(r2.ok).toBe(true);
-    if (r2.ok) expect(texts(r2.bytes).some((t) => t.includes('PRICE)'))).toBe(false);
+    if (r2.ok) {
+      const header2 = texts(r2.bytes).find((t) => t.includes('AMOUNT'));
+      if (header2 === undefined) throw new Error('expected a bare AMOUNT header');
+      expect(header2.includes('AMOUNT(')).toBe(false);
+    }
   });
 
-  it('right-aligns qty numbers and prices into table columns across rows', () => {
+  it('right-aligns qty numbers and amounts into table columns across rows', () => {
     const doc = makeDoc({
       lines: [
         { text: 'Tea', qty: 1, unit_price: 300, emphasis: 'none', align: 'left' },
-        { text: 'Family Feast Platter', qty: 12, unit_price: 125000, emphasis: 'none', align: 'left' },
+        {
+          text: 'Family Feast Platter',
+          qty: 12,
+          unit_price: 125000,
+          emphasis: 'none',
+          align: 'left',
+        },
       ],
     });
     const r = renderDoc('customer_receipt', doc, makeRenderProfile());
@@ -216,10 +233,38 @@ describe('customer receipt template', () => {
     const tea = rendered.find((t) => t.includes('Tea'));
     const feast = rendered.find((t) => t.includes('Family Feast'));
     if (tea === undefined || feast === undefined) throw new Error('expected both rows');
-    // Prices share a right-aligned column; qty numbers share theirs.
+    // Amounts share a right-aligned column; qty numbers share theirs.
     expect(tea.trimEnd().endsWith('3.00')).toBe(true);
-    expect(feast.trimEnd().endsWith('1,250.00')).toBe(true);
+    expect(feast.trimEnd().endsWith('15,000.00')).toBe(true); // 12 × 1,250.00
     expect(tea.indexOf('Tea')).toBe(feast.indexOf('Family'));
+    // Only the multi-qty row carries the unit-price sub-line.
+    expect(rendered.some((t) => t.includes('@ 1,250.00 each'))).toBe(true);
+    expect(rendered.filter((t) => t.includes('@ ')).length).toBe(1);
+  });
+
+  it('line amounts sum to the printed subtotal (qty × unit price)', () => {
+    const doc = makeDoc({
+      lines: [
+        { text: 'Thai Green Curry', qty: 5, unit_price: 1250, emphasis: 'none', align: 'left' },
+        { text: 'Iced Tea', qty: 2, unit_price: 300, emphasis: 'none', align: 'left' },
+      ],
+      totals: [
+        { label: 'Subtotal', amount_minor: 6850, emphasis: 'none' },
+        { label: 'Total', amount_minor: 6850, emphasis: 'bold' },
+      ],
+    });
+    const r = renderDoc('customer_receipt', doc, makeRenderProfile());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const rendered = texts(r.bytes);
+    const curry = rendered.find((t) => t.includes('Thai Green Curry'));
+    if (curry === undefined) throw new Error('expected the curry row');
+    // 5 × 12.50 = 62.50, matching the subtotal below it.
+    expect(curry.trimEnd().endsWith('62.50')).toBe(true);
+    expect(rendered.some((t) => t.includes('@ 12.50 each'))).toBe(true);
+    const subtotal = rendered.find((t) => t.includes('Subtotal'));
+    if (subtotal === undefined) throw new Error('expected a subtotal row');
+    expect(subtotal.trimEnd().endsWith('68.50')).toBe(true); // 62.50 + 2 × 3.00
   });
 
   it('wraps a long label under its right column onto continuation lines', () => {
@@ -233,9 +278,7 @@ describe('customer receipt template', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(texts(r.bytes).some((t) => t.endsWith('1,250.00'))).toBe(true);
-    expect(
-      texts(r.bytes).every((t) => t.length <= makeRenderProfile().charsPerLine),
-    ).toBe(true);
+    expect(texts(r.bytes).every((t) => t.length <= makeRenderProfile().charsPerLine)).toBe(true);
   });
 
   it('bolds totals marked bold (ESC E 1 precedes the total text)', () => {

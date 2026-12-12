@@ -14,36 +14,54 @@ import { sanitizeText } from './sanitize';
 
 /**
  * Customer receipt. Presentation decisions: header centered (name double
- * height), items as qty-name/price two-column rows with wrapped names and
+ * height), items as qty-name/amount two-column rows with wrapped names and
  * indented notes, totals with negative amounts (discounts), payments with
  * change, centered footer + QR + barcode, then safe cut. The RFC 3339
  * timestamp is rendered verbatim — the renderer never reads the clock.
  *
  * Currency (2026-12-03 presentation move): items render as a table with a
- * bold QTY / ITEM / PRICE(CODE) header row — the ISO code appears ONCE in
+ * bold QTY / ITEM / AMOUNT(CODE) header row — the ISO code appears ONCE in
  * the header (never a symbol; thermal-printer font safety), rows carry
  * bare amounts. The wire layout is unchanged: the server still stamps the
  * code on totals entries only, and the renderer takes the FIRST totals
  * entry carrying `currency` as the doc-wide code (the server emits one
  * deployment-wide code on every entry; schema keeps the key on totals).
- * No totals currency → bare "PRICE" header. Totals/payments render bare
+ * No totals currency → bare "AMOUNT" header. Totals/payments render bare
  * amounts too.
+ *
+ * Amounts (2026-12-12): the amount column prints the EXTENDED price
+ * (qty × unit price), so item rows reconcile with the Subtotal; rows with
+ * qty > 1 add an "@ 12.50 each" sub-line under the name so the unit price
+ * is still visible. Kitchen tickets stay price-free.
  */
 export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
   const { enc } = ctx;
   const currency = doc.totals.find((t) => t.currency !== undefined)?.currency;
 
   // Item-table column math (doc-wide so rows align like a table): qty
-  // numbers right-aligned in their column, prices right-aligned in theirs.
+  // numbers right-aligned in their column, amounts right-aligned in theirs.
   // Columns are assembled manually — splitTwoColumns/wrapText collapse
   // multi-space runs, which would destroy the column padding.
+  //
+  // The amount column carries the line's EXTENDED price (qty × unit price),
+  // so the printed rows add up to the printed Subtotal. Deriving it here is
+  // exact: the server sends qty as an integer and unit_price as integer minor
+  // units. If per-line discounts are ever introduced this must become a
+  // server-sent line_total — a discounted line's amount is not qty × unit.
+  const lineTotal = (qty: number | undefined, unitPrice: number): number => (qty ?? 1) * unitPrice;
   const priceable = doc.lines.filter(
     (l): l is typeof l & { unit_price: number } => l.align === 'left' && l.unit_price !== undefined,
   );
-  const numWidth = Math.max(0, ...priceable.map((l) => (l.qty !== undefined ? formatQty(l.qty).length : 0)));
-  const priceWidth = Math.max(0, ...priceable.map((l) => formatMinorUnits(l.unit_price).length));
+  const numWidth = Math.max(
+    0,
+    ...priceable.map((l) => (l.qty !== undefined ? formatQty(l.qty).length : 0)),
+  );
+  const amountWidth = Math.max(
+    0,
+    ...priceable.map((l) => formatMinorUnits(lineTotal(l.qty, l.unit_price)).length),
+  );
   const itemIndent = numWidth + 3; // qty number column + " x " separator
-  const nameWidth = Math.max(8, ctx.profile.charsPerLine - itemIndent - priceWidth - 2);
+  const nameWidth = Math.max(8, ctx.profile.charsPerLine - itemIndent - amountWidth - 2);
 
   enc.setAlign('center');
   for (const line of wrapText(
@@ -79,11 +97,14 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
 
   if (priceable.length > 0) {
     // Table header: QTY aligned over the qty column, ITEM where names
-    // start, PRICE(CODE) right-aligned over the price column.
+    // start, AMOUNT(CODE) right-aligned over the amount column.
     const headerRight =
-      currency !== undefined ? `PRICE(${sanitizeText(currency).text})` : 'PRICE';
+      currency !== undefined ? `AMOUNT(${sanitizeText(currency).text})` : 'AMOUNT';
     const headerLeft = `QTY${' '.repeat(numWidth)}ITEM`;
-    const headerPad = Math.max(headerLeft.length + 2, ctx.profile.charsPerLine - headerRight.length);
+    const headerPad = Math.max(
+      headerLeft.length + 2,
+      ctx.profile.charsPerLine - headerRight.length,
+    );
     writeText(ctx, `${headerLeft.padEnd(headerPad)}${headerRight}`, 'left', 'bold');
   }
 
@@ -94,21 +115,21 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     if (line.align === 'left' && line.unit_price !== undefined) {
       const qtyPrefix =
         line.qty !== undefined ? `${formatQty(line.qty).padStart(numWidth)} x ` : '';
-      const price = formatMinorUnits(line.unit_price).padStart(priceWidth);
+      const amount = formatMinorUnits(lineTotal(line.qty, line.unit_price)).padStart(amountWidth);
       const nameLines = wrapText(text, nameWidth);
       if (nameLines.length === 1 && nameLines[0] === '') {
         writeText(
           ctx,
-          `${qtyPrefix.padEnd(ctx.profile.charsPerLine - price.length)}${price}`,
+          `${qtyPrefix.padEnd(ctx.profile.charsPerLine - amount.length)}${amount}`,
           'left',
           line.emphasis,
-        ); // empty-after-sanitize name: price-only row
+        ); // empty-after-sanitize name: amount-only row
       } else {
         nameLines.forEach((nameLine, i) => {
           if (i === 0) {
             writeText(
               ctx,
-              `${(qtyPrefix + nameLine).padEnd(ctx.profile.charsPerLine - price.length)}${price}`,
+              `${(qtyPrefix + nameLine).padEnd(ctx.profile.charsPerLine - amount.length)}${amount}`,
               'left',
               line.emphasis,
             );
@@ -116,6 +137,15 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
             writeText(ctx, `${' '.repeat(itemIndent)}${nameLine}`, 'left', line.emphasis);
           }
         });
+      }
+      // Multi-qty rows print the unit price under the name: the amount
+      // column stays the reconcilable extended price. Indent after wrapping
+      // (wrapText drops a pre-pended indent on the first wrap segment).
+      if ((line.qty ?? 1) > 1) {
+        const unit = `@ ${formatMinorUnits(line.unit_price)} each`;
+        for (const unitLine of wrapText(unit, Math.max(8, ctx.profile.charsPerLine - itemIndent))) {
+          writeText(ctx, `${' '.repeat(itemIndent)}${unitLine}`, 'left', 'none');
+        }
       }
     } else {
       const qty = line.qty !== undefined ? `${formatQty(line.qty)} x ` : '';
@@ -134,7 +164,7 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     separator(ctx);
     for (const total of doc.totals) {
       // Bare amounts on totals/payments — the doc-wide currency code
-      // already appears beside every item-line price (see header note),
+      // already appears beside every item-line amount (see header note),
       // so repeating it per total row adds width without information.
       writeTwoColumns(
         ctx,
