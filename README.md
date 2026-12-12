@@ -4,7 +4,7 @@ Windows x64 Electron agent for a restaurant SaaS. It receives print jobs from th
 Laravel backend over **outbound-only** connections, renders them to **ESC/POS**, and
 sends them to 80 mm thermal printers.
 
-Current version: **0.1.4**. Core pipeline is implemented end to end: pairing, cloud
+Current version: **0.1.5**. Core pipeline is implemented end to end: pairing, cloud
 delivery (WSS push + REST polling fallback), job engine with crash recovery, receipt
 and kitchen rendering, TCP `:9100` and Windows spooler RAW transports, tray UI, and
 NSIS packaging. Physical-hardware validation (P9) is still open.
@@ -141,7 +141,7 @@ pnpm build
 pnpm exec electron-builder --win nsis --x64 --publish never
 ```
 
-Output: `dist-release/ServeProPrintAgent-Setup-0.1.3.exe` (plus `win-unpacked/`).
+Output: `dist-release/ServeProPrintAgent-Setup-0.1.5.exe` (plus `win-unpacked/`).
 
 Before shipping a real release, check `docs/operations.md` §6. The important ones:
 
