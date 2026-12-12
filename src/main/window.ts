@@ -1,5 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { join } from 'node:path';
+import { brandIconPath } from './brand-icon';
 import { getCsp, getWindowOptions } from './security/window-options';
 import { RENDERER_ORIGIN_PREFIX } from './security/renderer-protocol';
 import type { Logger } from './services/logger/logger';
@@ -19,7 +20,8 @@ export function createMainWindow(
   },
 ): BrowserWindow {
   const preloadPath = join(__dirname, '../preload/index.cjs');
-  const window = new BrowserWindow(getWindowOptions(preloadPath, env));
+  const iconPath = brandIconPath(env.devServerUrl !== undefined);
+  const window = new BrowserWindow(getWindowOptions(preloadPath, env, iconPath));
 
   // Every privileged window gets the restrictive CSP header equivalent;
   // the renderer's index.html carries the same policy as a <meta> tag.

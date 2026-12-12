@@ -1,4 +1,4 @@
-# PRD — Print Agent
+# PRD — ServePro Print Agent
 
 **Version:** 1.0 (2026-10-22) · **Status:** Approved for planning · **Owner:** Platform team
 

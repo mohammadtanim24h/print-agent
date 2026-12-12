@@ -45,12 +45,12 @@ jobs:
         # requires GH_TOKEN) is unwanted — this workflow owns publishing via gh.
         run: pnpm exec electron-builder --win nsis --x64 --publish never
       - name: no-listen smoke against the packaged exe (AC-4)
-        run: node scripts/no-listen-smoke.mjs "dist-release/win-unpacked/Print Agent.exe"
+        run: node scripts/no-listen-smoke.mjs "dist-release/win-unpacked/ServePro Print Agent.exe"
       - name: SHA-256 checksums
         shell: bash
         run: |
           cd dist-release
-          for f in PrintAgent-Setup-*.exe; do
+          for f in ServeProPrintAgent-Setup-*.exe; do
             sha256sum "$f" > "$f.sha256"
           done
       - name: Publish GitHub Release
@@ -71,7 +71,7 @@ jobs:
           - Upload the installer to the SaaS download page.
           EOF
           gh release create "$GITHUB_REF_NAME" \
-            dist-release/PrintAgent-Setup-*.exe \
-            dist-release/PrintAgent-Setup-*.sha256 \
-            --title "Print Agent $GITHUB_REF_NAME" \
+            dist-release/ServeProPrintAgent-Setup-*.exe \
+            dist-release/ServeProPrintAgent-Setup-*.sha256 \
+            --title "ServePro Print Agent $GITHUB_REF_NAME" \
             --notes-file release-notes.md

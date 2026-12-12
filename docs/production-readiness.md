@@ -101,7 +101,7 @@ the acceptance evidence required before ticking.
 
 - **Status:** Win10 19045 leg closed (2026-11-02, operations.md §6). NSIS
   install smoke (per-user assisted wizard), upgrade smoke 0.1.1 → 0.1.2 with
-  `%APPDATA%\Print Agent` userData preserved, no-listen smoke on both the
+  `%APPDATA%\ServePro Print Agent` userData preserved, no-listen smoke on both the
   unpacked and installed builds (AC-4), and the full packaged functional pass
   against the live local Laravel backend: pairing → online → cloud config
   apply → POS order job → render → **tcp_raw and spooler_raw** prints (ESC/POS

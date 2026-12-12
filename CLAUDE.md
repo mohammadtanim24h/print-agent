@@ -1,4 +1,4 @@
-# CLAUDE.md — Print Agent
+# CLAUDE.md — ServePro Print Agent
 
 Permanent project instructions. Read alongside `docs/` (start: `docs/adr.md`,
 `docs/architecture.md`, `docs/api-contract.md`).

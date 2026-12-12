@@ -160,6 +160,9 @@ async function start(): Promise<void> {
 
   const tray: TrayController = createTray({
     app,
+    // Windows ignores the BrowserWindow icon once an AppUserModelID is set, so
+    // the window/tray icon path (not the AUMID) carries the brand mark in dev.
+    dev: devServerUrl !== undefined,
     launchAtLogin: () => settings.get().launchAtLogin,
     setLaunchAtLogin: (enabled) => {
       void settings

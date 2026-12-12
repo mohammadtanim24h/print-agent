@@ -146,12 +146,13 @@ export function PlugIcon(props: IconProps): React.JSX.Element {
   );
 }
 
+/** Lucide "printer" (ISC) — same glyph as the favicon/app icon raster. */
 export function PrinterIcon(props: IconProps): React.JSX.Element {
   return (
-    <svg {...svgProps(props)}>
-      <path d="M4.5 5.5V2h7v3.5" />
-      <path d="M4.5 11H2.8V6.3h10.4V11h-1.7" />
-      <path d="M4.5 9h7v5h-7V9z" />
+    <svg {...svgProps(props, '0 0 24 24')} strokeWidth={2}>
+      <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+      <path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" />
+      <rect x="6" y="14" width="12" height="8" rx="1" />
     </svg>
   );
 }

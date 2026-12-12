@@ -1,4 +1,4 @@
-# Architecture Decision Record — Print Agent v1
+# Architecture Decision Record — ServePro Print Agent v1
 
 Status legend: `accepted` · context/evidence in linked docs. Supersedes none; may be
 superseded by future ADRs (append, don't edit).

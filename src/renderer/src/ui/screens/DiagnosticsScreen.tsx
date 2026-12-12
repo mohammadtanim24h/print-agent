@@ -101,7 +101,7 @@ export function DiagnosticsScreen(): React.JSX.Element {
 
   const copyDiagnostics = (): void => {
     const lines = [
-      `Print Agent ${report.version} — diagnostics`,
+      `ServePro Print Agent ${report.version} — diagnostics`,
       `Platform: ${report.platform} (Electron ${report.electronVersion})`,
       `Uptime: ${humanUptime(report.uptimeS)}`,
       `Database: ${report.db.ok ? 'ok' : 'degraded'}, ${humanSize(report.db.sizeBytes)}, mode ${report.db.journalMode}, queue depth ${String(report.db.queueDepth)}`,

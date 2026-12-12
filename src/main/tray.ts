@@ -1,5 +1,5 @@
 import { Menu, Tray, nativeImage, type App } from 'electron';
-import { join } from 'node:path';
+import { brandIconPath } from './brand-icon';
 
 export interface TrayController {
   /** Rebuild the menu (e.g. after the launch-at-login setting changed). */
@@ -8,20 +8,22 @@ export interface TrayController {
 
 export function createTray(options: {
   app: App;
+  /** Dev runs load the source copy; vite serves public/ over HTTP. */
+  dev: boolean;
   launchAtLogin: () => boolean;
   setLaunchAtLogin: (enabled: boolean) => void;
   showWindow: () => void;
   log: (message: string) => void;
 }): TrayController {
-  const icon = nativeImage.createFromPath(join(__dirname, '../renderer/icon.png'));
+  const icon = nativeImage.createFromPath(brandIconPath(options.dev));
   const tray = new Tray(icon);
-  tray.setToolTip('Print Agent');
+  tray.setToolTip('ServePro Print Agent');
 
   const rebuild = () => {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         {
-          label: 'Open Print Agent',
+          label: 'Open ServePro Print Agent',
           click: () => {
             options.showWindow();
           },
@@ -37,7 +39,7 @@ export function createTray(options: {
         },
         { type: 'separator' },
         {
-          label: 'Quit Print Agent',
+          label: 'Quit ServePro Print Agent',
           click: () => {
             options.log('quit requested from tray');
             options.app.quit();

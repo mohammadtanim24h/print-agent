@@ -32,6 +32,12 @@ describe('getWindowOptions', () => {
     const opts = getWindowOptions(preloadPath, {});
     expect(opts.show).toBe(false);
   });
+
+  it('sets the brand window icon when given a path', () => {
+    const iconPath = 'C:/app/out/renderer/icon.png';
+    expect(getWindowOptions(preloadPath, {}, iconPath).icon).toBe(iconPath);
+    expect(getWindowOptions(preloadPath, {}).icon).toBeUndefined();
+  });
 });
 
 describe('getCsp', () => {

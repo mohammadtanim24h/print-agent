@@ -1,4 +1,4 @@
-# Threat Model — Print Agent
+# Threat Model — ServePro Print Agent
 
 **Version:** 1.0 (2026-10-22) · Method: STRIDE-per-trust-boundary
 Trust boundaries: (B1) Internet ↔ Agent, (B2) LAN ↔ Agent, (B3) Renderer ↔ Main (IPC),

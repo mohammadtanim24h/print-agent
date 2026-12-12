@@ -12,6 +12,7 @@ export interface WindowEnv {
 export function getWindowOptions(
   preloadPath: string,
   env: WindowEnv,
+  iconPath?: string,
 ): BrowserWindowConstructorOptions {
   const isDev = env.devServerUrl !== undefined;
   return {
@@ -23,6 +24,8 @@ export function getWindowOptions(
     show: false, // tray-first shell; window shown on tray click
     autoHideMenuBar: true,
     backgroundColor: '#101418',
+    // Taskbar/alt-tab icon; without it a dev run shows the Electron default.
+    ...(iconPath !== undefined ? { icon: iconPath } : {}),
     webPreferences: {
       preload: preloadPath,
       // Security posture — enforced by tests/security/window-options.test.ts.

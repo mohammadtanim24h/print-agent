@@ -294,7 +294,7 @@ export function SettingsScreen(props: {
       <Card title="Startup">
         <div className="setting-row">
           <div className="setting-text">
-            <span className="row-title">Start Print Agent when I log in</span>
+            <span className="row-title">Start ServePro Print Agent when I log in</span>
             <span className="row-sub">Keeps the agent ready without anyone opening it.</span>
           </div>
           <label className="switch">

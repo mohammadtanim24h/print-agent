@@ -50,7 +50,7 @@ describe('DiagnosticsScreen', () => {
     await waitFor(() => expect(screen.getByText(/copied to the clipboard/i)).toBeInTheDocument());
     expect(clipboardWrite).toHaveBeenCalledOnce();
     const text = clipboardWrite.mock.calls[0]?.[0] as string;
-    expect(text).toMatch(/Print Agent 0\.1\.0/);
+    expect(text).toMatch(/ServePro Print Agent 0\.1\.0/);
     expect(text).toMatch(/sanitized/i);
   });
 

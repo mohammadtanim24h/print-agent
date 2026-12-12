@@ -1,11 +1,11 @@
-# Operations Guide — Print Agent
+# Operations Guide — ServePro Print Agent
 
 **Version:** 1.0 (2026-10-22) · Audience: SaaS support engineers, restaurant IT,
 release engineers.
 
 ## 1. Installation (per restaurant)
 
-1. Download installer (`PrintAgent-Setup-x.y.z.exe`) from the SaaS download page
+1. Download installer (`ServeProPrintAgent-Setup-x.y.z.exe`) from the SaaS download page
    (unsigned — verify the SHA-256 checksum from the GitHub Release before run).
    **SmartScreen note:** Windows shows "Windows protected your PC / Unknown
    publisher" on first run. This is expected for our unsigned installer
@@ -37,8 +37,14 @@ Site network prerequisites: outbound TCP 443 (wss+https) to `*.saas-host`; outbo
 ## 3. Updates
 
 There is **no auto-updater** (ADR-14). New versions ship as
-`PrintAgent-Setup-x.y.z.exe` on the SaaS download page (built by the Release
+`ServeProPrintAgent-Setup-x.y.z.exe` on the SaaS download page (built by the Release
 workflow from a `vX.Y.Z` tag); updating means running the new installer.
+
+The product name is **ServePro Print Agent**, so the packaged exe, the install
+folder and the Electron userData folder use that name
+(`%APPDATA%\ServePro Print Agent`). An install upgraded from a build whose
+product name was `Print Agent` starts with an empty userData folder and must be
+re-paired — export nothing, just pair again.
 
 Consequences of the unsigned manual model, accepted by ADR-14:
 
@@ -146,7 +152,7 @@ as the belt-and-braces step.
 2. `pnpm release patch|minor|major` from a clean, up-to-date `main` — bumps the
    version, tags, and pushes; the Release workflow builds, packages, smokes the
    packaged exe, and publishes the GitHub Release with
-   `PrintAgent-Setup-x.y.z.exe` + `.sha256`.
+   `ServeProPrintAgent-Setup-x.y.z.exe` + `.sha256`.
 3. Download the installer and verify the SHA-256 checksum against the Release.
 4. **Confirm the install runbook has the Settings → Server step** — the agent
    ships with no API URL; the operator enters the Laravel production URL (with
@@ -186,9 +192,9 @@ re-run `pnpm release` (it would skip a version): push manually with
     (4 processes, zero LISTEN sockets, AC-4).
   - Install smoke (Win10 19045): **PASS** — assisted per-user wizard
     (`perMachine: false`), installs to
-    `%LOCALAPPDATA%\Programs\Print Agent`.
-  - Upgrade smoke: **PASS** — 0.1.2 installs over 0.1.1; `%APPDATA%\Print
-    Agent` userData (settings, printers, identity kv, job db) preserved.
+    `%LOCALAPPDATA%\Programs\ServePro Print Agent`.
+  - Upgrade smoke: **PASS** — 0.1.2 installs over 0.1.1; `%APPDATA%\ServePro
+    Print Agent` userData (settings, printers, identity kv, job db) preserved.
   - Packaged functional pass vs `http://localhost:8000` (pairing → online →
     cloud config apply → POS order job → render → tcp_raw print → ack chain →
     server `completed`, attempts 1, ESC/POS captured byte-exact): **PASS**
@@ -236,7 +242,7 @@ re-run `pnpm release` (it would skip a version): push manually with
 
 ## 8. Configuration & environment
 
-Settings live in `%APPDATA%/Print Agent/settings.json`, edited via the agent
+Settings live in `%APPDATA%/ServePro Print Agent/settings.json`, edited via the agent
 Settings screen:
 
 - **Start minimized to tray** (default: on). Honored in packaged builds only —

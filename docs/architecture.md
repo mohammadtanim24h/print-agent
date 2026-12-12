@@ -1,4 +1,4 @@
-# Architecture — Print Agent
+# Architecture — ServePro Print Agent
 
 **Version:** 1.0 (2026-10-22) · **Status:** Approved for planning
 **Companion docs:** `PRD.md`, `api-contract.md`, `threat-model.md`, `adr.md`
@@ -13,7 +13,7 @@
                        └──────┬───────────────────────┘
                               │ outbound TLS only (wss/https)
 ┌─────────────────────────────┼──────────────────────────────────────┐
-│  Print Agent (Electron, Windows x64)  cashier PC                  │
+│  ServePro Print Agent (Electron, Windows x64)  cashier PC           │
 │  ┌───────────────────────────────────────────────────────────┐    │
 │  │ MAIN PROCESS                                              │    │
 │  │  cloud-client ─── job-engine ─── renderer (doc→ESC/POS)   │    │

@@ -1,4 +1,4 @@
-# Print Agent
+# ServePro Print Agent
 
 Windows x64 Electron agent for a restaurant SaaS. It receives print jobs from the
 Laravel backend over **outbound-only** connections, renders them to **ESC/POS**, and
@@ -141,7 +141,7 @@ pnpm build
 pnpm exec electron-builder --win nsis --x64 --publish never
 ```
 
-Output: `dist-release/PrintAgent-Setup-0.1.3.exe` (plus `win-unpacked/`).
+Output: `dist-release/ServeProPrintAgent-Setup-0.1.3.exe` (plus `win-unpacked/`).
 
 Before shipping a real release, check `docs/operations.md` §6. The important ones:
 
@@ -151,7 +151,7 @@ Before shipping a real release, check `docs/operations.md` §6. The important on
 2. Run the packaging gate on a clean tree:
    ```bash
    pnpm lint && pnpm typecheck && pnpm test && pnpm build
-   node scripts/no-listen-smoke.mjs "dist-release/win-unpacked/Print Agent.exe"
+   node scripts/no-listen-smoke.mjs "dist-release/win-unpacked/ServePro Print Agent.exe"
    ```
 3. Verify the SHA-256 of the installer.
 
@@ -177,7 +177,7 @@ is adopted; that is expected.
 
 ## Configuration
 
-Settings live in `%APPDATA%/Print Agent/` (DB, identity, printers, `settings.json`,
+Settings live in `%APPDATA%/ServePro Print Agent/` (DB, identity, printers, `settings.json`,
 logs) and are edited via the agent UI:
 
 - Server address (cloud API base URL, entered once; reset unpairs the device)
@@ -193,7 +193,7 @@ Environment overrides — local/testing only, never on a restaurant PC:
 
 Secrets (device tokens/keys) are stored DPAPI-protected in the `identity` store and
 never logged or sent to the renderer. Logs are redacted and written to
-`%APPDATA%/Print Agent/logs/` with 5 MiB rotation.
+`%APPDATA%/ServePro Print Agent/logs/` with 5 MiB rotation.
 
 ## Testing
 
@@ -261,3 +261,9 @@ Start with [`docs/architecture.md`](docs/architecture.md) and
 [`job-engine.md`](docs/job-engine.md), [`render-pipeline.md`](docs/render-pipeline.md),
 [`threat-model.md`](docs/threat-model.md),
 [`testing-with-virtual-printer.md`](docs/testing-with-virtual-printer.md).
+
+## License
+
+Proprietary. Copyright (c) 2026 Mohammad Tanim. All rights reserved. The software
+may not be modified, resold or redistributed. See [`LICENSE`](LICENSE).
+Third-party components keep their own licenses (see [`build/README.md`](build/README.md)).

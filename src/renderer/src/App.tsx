@@ -7,7 +7,6 @@ import {
   PlugIcon,
   PrinterIcon,
   PulseIcon,
-  ReceiptIcon,
 } from './ui/icons';
 import { Timestamp } from './ui/primitives';
 import type { ScreenId } from './ui/screens/OverviewScreen';
@@ -73,10 +72,10 @@ export function App(): React.JSX.Element {
       <nav className="sidebar" aria-label="Sections">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <ReceiptIcon size={18} />
+            <PrinterIcon size={18} />
           </span>
           <span className="brand-name">
-            Print Agent
+            ServePro Print Agent
             <span className="brand-sub">kitchen &amp; receipt printing</span>
           </span>
         </div>
@@ -136,7 +135,7 @@ export function App(): React.JSX.Element {
             className="linklike"
             onClick={() => void window.printAgent.quitApp()}
           >
-            Quit Print Agent
+            Quit ServePro Print Agent
           </button>
         </footer>
       </main>

@@ -1,8 +1,9 @@
 {
   "name": "print-agent",
-  "productName": "Print Agent",
+  "productName": "ServePro Print Agent",
   "version": "0.1.4",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Mohammad Tanim",
   "description": "Windows x64 Electron print agent for the restaurant SaaS (outbound-only, ESC/POS).",
   "type": "module",

@@ -1,0 +1,49 @@
+Copyright (c) 2026 Mohammad Tanim. All rights reserved.
+
+SERVEPRO PRINT AGENT — PROPRIETARY SOFTWARE LICENSE
+
+This software, source code, documentation, icons, name and all related
+materials (the "Software") are the property of Mohammad Tanim (the "Owner").
+The Owner keeps all rights that this license does not give you.
+
+1. LIMITED LICENSE
+   You may install and run one copy of the Software, as delivered by the Owner,
+   only to send print jobs to printers for your own restaurant business.
+   This license is personal, non-exclusive, non-transferable and revocable.
+
+2. NO MODIFICATION
+   You may not change, adapt, translate, decompile, disassemble or reverse
+   engineer the Software, and you may not create derivative works from it.
+   You may not remove or change any copyright, brand or license notice.
+
+3. NO RESALE OR REDISTRIBUTION
+   You may not sell, resell, rent, lease, sublicense, publish, share or
+   otherwise give the Software, or access to it, to any third party. You may
+   not include the Software in another product or service.
+
+4. NO SOURCE CODE RIGHTS
+   This license gives you no right to the source code. Any source code made
+   available to you stays the property of the Owner and stays under the terms
+   of this license.
+
+5. THIRD-PARTY COMPONENTS
+   The Software uses third-party components that keep their own licenses.
+   Those licenses stay in force for those components only. See `docs/` and
+   `build/README.md` for notices. Nothing in this license limits the rights
+   those licenses give you.
+
+6. TERMINATION
+   Any breach of this license ends it at once. On termination you must stop
+   all use of the Software and delete all copies.
+
+7. NO WARRANTY
+   The Software is provided "as is", without warranty of any kind. The Owner
+   is not liable for any loss, damage or lost profit that comes from the use
+   of the Software, to the maximum extent the law allows.
+
+8. GOVERNING LAW
+   This license is governed by the laws of Bangladesh. Disputes go to the
+   courts of Dhaka, Bangladesh.
+
+For a commercial license or any other permission, contact the Owner:
+Mohammad Tanim.

@@ -1,4 +1,4 @@
-# API Contract — Laravel ⇄ Print Agent
+# API Contract — Laravel ⇄ ServePro Print Agent
 
 **Version:** v1 · **Status:** Draft for implementation
 All messages are JSON over TLS. Every message at every boundary is schema-validated
