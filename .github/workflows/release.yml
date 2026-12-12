@@ -64,7 +64,9 @@ jobs:
 
           Release-engineer checklist before distributing (operations.md §6):
           - Verify the SHA-256 checksum of the installer.
-          - Confirm the production API base URL is compiled in (no placeholder).
+          - Confirm the installer was built from the tagged source (the agent
+          ships with no API URL; the operator enters it under Settings -> Server
+          on first launch).
           - Confirm the pairing-code alphabet ^[A-Z0-9]{8}$ with the Laravel team.
           - Upload the installer to the SaaS download page.
           EOF

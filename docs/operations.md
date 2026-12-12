@@ -172,6 +172,12 @@ re-run `pnpm release` (it would skip a version): push manually with
 
 ### Release-train smoke records
 
+> **Item 4 was retired on 2026-12-08:** it used to read "confirm the production
+> API URL is compiled in". The agent now ships with no API URL — the operator
+> enters it on Settings → Server (§8; tested before saving, Reset un-pairs the
+> device) — so the "item 4" blockers recorded in the 2026-10-30 and 11-02
+> trains below are historical only.
+
 - **2026-11-02 (0.1.1 → 0.1.2 smoke train on Win10 19045, packaged functional
   pass vs the local Laravel backend):**
   - NSIS packages built clean (`PrintAgent-Setup-0.1.1.exe`, then 0.1.2 via a

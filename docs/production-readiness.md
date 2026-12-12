@@ -110,9 +110,11 @@ the acceptance evidence required before ticking.
   evidence: the local servepro-api checkout served as the live backend (6
   cross-repo contract bugs found and fixed both sides — see operations.md §6
   and the 2026-10-31/11-02 smoke records). Still open: the **Win11 23H2
-  install/upgrade leg** (needs a Win11 box/VM) and **ops §6 item 4 — the
-  production API URL is still the placeholder**, which blocks cutting the
-  tagged release this train would smoke.
+  install/upgrade leg** (needs a Win11 box/VM). The former **ops §6 item 4**
+  blocker (a compiled-in production API URL) no longer applies: since
+  2026-12-08 the agent ships with no API URL and the operator enters it on
+  Settings → Server, where it is tested before saving and Reset un-pairs the
+  device.
 - **What:** package the current main (electron-builder NSIS, unsigned manual
   distribution per ADR-14), install/upgrade smoke on Win10 19045 and Win11;
   verify pairing → cloud poll → test print (tcp_raw + spooler_raw) → revoke

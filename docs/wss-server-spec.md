@@ -179,8 +179,10 @@ with a connected agent:
 
 ## 10. Open items (owners: servepro-api team)
 
-- Production API URL is still a placeholder on the agent side (ops §6 item 4)
-  — must be resolved before any of this reaches a real restaurant.
+- ~~Production API URL is still a placeholder on the agent side (ops §6 item 4)~~
+  **Resolved 2026-12-08:** the agent ships with no API URL; the operator enters
+  it on Settings → Server (settings.json `apiBaseUrl`, tested before saving,
+  reset un-pairs the device). Nothing URL-related is compiled into the build.
 - Internal claim endpoint auth mechanism: shared secret vs mTLS — pick at
   implementation time; both are acceptable, it must never be public.
   **Resolved 2026-11-09:** shared secret — `X-Internal-Token` vs
