@@ -263,7 +263,7 @@ Raised byte caps (additive 2026-11-25): three byte caps were RAISED —
 `meta.order_time` 32 → **64** bytes, totals `label` 24 → **64** bytes,
 `footer.text_lines` entries 48 → **96** bytes. All other caps are unchanged.
 
-> **DEPLOY-ORDER (operative gate):** that release is agent v0.1.3. No
+> **DEPLOY-ORDER (operative gate):** that release is agent v0.1.4. No
 > servepro-api build that emits `currency`
 > or any over-the-old-cap string may deploy to a restaurant with paired
 > devices until it is installed on EVERY paired device at that restaurant.
