@@ -138,7 +138,7 @@ rejected, not ignored, within `data` payloads (envelope may gain additive fields
 
 ```jsonc
 {
-  "header": { "restaurant_name": "string<=64", "address_lines": ["string<=48"],
+  "header": { "restaurant_name": "string<=100", "address_lines": ["string<=48"],
               "phone": "string<=24?", "tax_id": "string<=32?", "logo_asset_id": "uuid?" },
   "meta":   { "title": "KITCHEN" | "RECEIPT" | "string<=24",
               "order_ref": "string<=24", "created_at": "rfc3339",

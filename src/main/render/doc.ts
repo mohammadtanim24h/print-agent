@@ -42,7 +42,14 @@ export const DocLineSchema = z.strictObject({
 
 export const DocV1Schema = z.strictObject({
   header: z.strictObject({
-    restaurant_name: bytes(64),
+    // 100 bytes — matches the dashboard's settings validation (name max 100,
+    // printable ASCII only). The pre-2026-12-15 cap was 64, which silently
+    // truncated longer names on paper: "The Cafe Rio Ltd. (Mirpur Branch)
+    // The Cafe Rio Ltd. (Mirpur Branch)" (67 B) printed cut at "...(Mirpur
+    // Bra". The name is a single wire string (no name_lines), so the cap is
+    // what keeps a name printable at all — the renderer wraps it to the
+    // paper width afterwards.
+    restaurant_name: bytes(100),
     address_lines: z.array(bytes(48)).max(6),
     phone: bytes(24).optional(),
     tax_id: bytes(32).optional(),

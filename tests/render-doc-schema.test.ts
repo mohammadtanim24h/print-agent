@@ -47,6 +47,31 @@ describe('doc model v1 schema', () => {
     expect(DocV1Schema.safeParse(nonString).success).toBe(false);
   });
 
+  it('accepts a 100-byte restaurant name and rejects 101 bytes', () => {
+    // Regression: the cap was 64 bytes, so a 67-byte name — the dashboard
+    // allows 100 chars (printable ASCII) — was silently truncated on paper
+    // at "...The Cafe Rio Ltd. (Mirpur Bra". One wire string, no
+    // name_lines: the cap itself has to be wide enough for what operators
+    // can legitimately save.
+    const atCap = makeDoc({
+      header: { restaurant_name: 'N'.repeat(100), address_lines: [] },
+    });
+    expect(DocV1Schema.safeParse(atCap).success).toBe(true);
+
+    const overCap = makeDoc({
+      header: { restaurant_name: 'N'.repeat(101), address_lines: [] },
+    });
+    expect(DocV1Schema.safeParse(overCap).success).toBe(false);
+
+    // The real duplicated demo name is 67 bytes — inside the cap now.
+    const demoName = 'The Cafe Rio Ltd. (Mirpur Branch) The Cafe Rio Ltd. (Mirpur Branch)';
+    expect(Buffer.byteLength(demoName, 'utf8')).toBe(67);
+    expect(
+      DocV1Schema.safeParse(makeDoc({ header: { restaurant_name: demoName, address_lines: [] } }))
+        .success,
+    ).toBe(true);
+  });
+
   it('rejects more than 200 lines', () => {
     const doc = makeDoc({
       lines: Array.from({ length: 201 }, () => ({ text: 'x' })),
@@ -131,9 +156,8 @@ describe('doc model v1 schema', () => {
       DocV1Schema.safeParse(makeDoc({ meta: { ...makeDoc().meta, order_time: bnTime } })).success,
     ).toBe(true);
     expect(
-      DocV1Schema.safeParse(
-        makeDoc({ meta: { ...makeDoc().meta, order_time: 'x'.repeat(65) } }),
-      ).success,
+      DocV1Schema.safeParse(makeDoc({ meta: { ...makeDoc().meta, order_time: 'x'.repeat(65) } }))
+        .success,
     ).toBe(false);
     // totals label: ~50-byte Bangla VAT-included label accepted; 65 rejected.
     const bnLabel = 'ভ্যাট সহ সর্বমোট';

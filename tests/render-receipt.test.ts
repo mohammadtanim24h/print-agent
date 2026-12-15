@@ -593,6 +593,30 @@ describe('receipt width safety (nothing is clipped at the paper edge)', () => {
     }
   });
 
+  it('prints a long restaurant name in full instead of clamping it', () => {
+    // Regression: the doc-model cap was 64 bytes and the server clamped the
+    // name to it, so "… (Mirpur Branch)" printed as "… (Mirpur Bra". The
+    // name is now allowed up to 100 bytes (the dashboard's own limit) and
+    // wraps on paper instead of losing its tail.
+    const name = 'The Cafe Rio Ltd. (Mirpur Branch) The Cafe Rio Ltd. (Mirpur Branch)';
+    const doc = makeDoc({
+      header: { restaurant_name: name, address_lines: ['12 Main St'] },
+    });
+    const profile = makeRenderProfile({
+      paperWidthMm: 80,
+      printableDots: 576,
+      charsPerLine: 48,
+    });
+    const r = renderDoc('customer_receipt', doc, profile);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Every word survives, in order — wrapping only.
+    const text = decodeLines(r.bytes).join(' ');
+    expect(text).toContain('The Cafe Rio Ltd. (Mirpur Branch) The');
+    expect(text).toContain('Cafe Rio Ltd. (Mirpur Branch)');
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(48);
+  });
+
   it('prints a server-wrapped long address intact on 80mm paper', () => {
     // The API payload builder splits a 150-char restaurant address into
     // <=48-byte lines (address_lines, contract §2). The renderer must print
