@@ -186,6 +186,11 @@ and all numeric fields (`qty`, `unit_price`, `amount_minor`, `change_minor`) wit
 the safe-integer range (≤ 2^53−1). Payloads exceeding these are rejected with
 `rejected{code:"invalid_doc"}`.
 
+Dining option (Phase 58, D-10): takeaway orders carry the fixed label `TAKEAWAY`
+in the optional `meta.table` slot; dine-in orders keep the table number (slot
+key-omitted when unset). No new meta key — the shape above is unchanged
+(`string<=16?`), so no contract version bump and no agent release is needed.
+
 Receipt totals labels (tax milestone): exclusive snapshots print
 `Subtotal` → `VAT x%` → bold `Total` (Total = subtotal + tax, what the
 customer paid); inclusive snapshots print bold `Total` → `VAT x% included`
@@ -221,9 +226,12 @@ price (qty × unit_price), so printed item rows add up to the printed
 Subtotal. Rows with qty > 1 print an indented "@ 12.50 each" sub-line
 under the name so the unit price stays visible; qty 1 rows print no
 sub-line. Wire unchanged: lines still carry only `unit_price` (integer
-minor units) and are never sent a line total. No per-line discounts exist;
-if they are introduced, the amount must move to a server-sent
-`line_total` (a discounted line's amount is not qty × unit_price).
+minor units) and are never sent a line total. The server guarantees the
+arithmetic: `items.*.quantity` is an integer ≥ 1 and `products.price` is
+decimal(12,2), so qty × unit_price equals the line the order total was
+summed from. No per-line discounts exist; if they are introduced, the
+amount must move to a server-sent `line_total` (a discounted line's
+amount is not qty × unit_price).
 DEPLOY-ORDER — single combined agent-release gate (quick 261125-rxb,
 merging the currency gate with the raised byte caps and the
 already-pending agent items): ONE print-agent release must carry ALL of
@@ -327,10 +335,10 @@ Missed heartbeats (≥ 3) mark the agent `offline` server-side.
 run the job poll every **~3 s ± 10 % jitter** and piggyback the §3.2 heartbeat
 on each cycle via `POST /heartbeat` (`connection: "poll"`) — ~40 req/min per
 device total, within the §7.1 rate limit. The > 30 s staleness rule is
-unchanged (a 3 s cadence only makes it sharper). WSS-connected agents keep the
-~10 s socket heartbeat cadence — three missed beats equal the 30 s threshold,
-and the agent's redial backoff is capped at 15 s so a dropped socket recovers
-inside that window instead of flapping online/offline for a minute.
+unchanged (a 3 s cadence only makes it sharper). WSS-connected agents send a
+~10 s socket heartbeat — three missed beats equal the 30 s threshold, and the
+agent's redial backoff is capped at 15 s so a dropped socket recovers inside
+that window instead of flapping online/offline for a minute.
 
 ### 3.3 REST endpoints (fallback + control plane)
 
