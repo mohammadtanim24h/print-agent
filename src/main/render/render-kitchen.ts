@@ -1,6 +1,6 @@
-import { applyCut, separator, writeText, type RenderContext } from './context';
+import { applyCut, separator, writeText, writeWrapped, type RenderContext } from './context';
 import type { DocV1 } from './doc';
-import { formatQty, wrapText } from './layout';
+import { columnsForEmphasis, formatQty, wrapText } from './layout';
 import { sanitizeText } from './sanitize';
 
 /**
@@ -18,36 +18,47 @@ export function renderKitchen(doc: DocV1, ctx: RenderContext): void {
   const width = ctx.profile.charsPerLine;
 
   enc.setAlign('center');
-  writeText(ctx, sanitizeText(doc.meta.title).text, 'center', 'double');
-  writeText(ctx, sanitizeText(doc.meta.order_ref).text, 'center', 'double_height');
+  // Every header field wraps: double-width emphasis halves the columns, so a
+  // long title/table/ref must break instead of running off the paper edge.
+  writeWrapped(ctx, sanitizeText(doc.meta.title).text, 'double', 'center');
+  writeWrapped(ctx, sanitizeText(doc.meta.order_ref).text, 'double_height', 'center');
   if (doc.meta.table !== undefined) {
-    writeText(ctx, `Table: ${sanitizeText(doc.meta.table).text}`, 'center', 'double_height');
+    writeWrapped(ctx, `Table: ${sanitizeText(doc.meta.table).text}`, 'double_height', 'center');
   }
   // Order time: the server's preformatted meta.order_time (REQUIRED) is
   // the single source of truth — rendered VERBATIM, the server owns the
   // timezone and the agent never converts to its device clock. Labeled so
   // staff know which clock it is: the ORDER time, not the print time
   // (delta tickets carry that in the footer).
-  writeText(ctx, `Order: ${sanitizeText(doc.meta.order_time).text}`, 'center', 'none');
+  writeWrapped(ctx, `Order: ${sanitizeText(doc.meta.order_time).text}`, 'none', 'center');
   separator(ctx);
 
   enc.setAlign('left');
   for (const line of doc.lines) {
     const text = sanitizeText(line.text).text;
     const qtyToken = line.qty !== undefined ? `${formatQty(line.qty)}x` : '';
-    const indent = qtyToken === '' ? 0 : qtyToken.length + 1;
-    const bodyWidth = Math.max(8, width - indent);
+    // Double-width emphasis halves the printable columns for this item.
+    const rowWidth = columnsForEmphasis(line.emphasis, width);
+    const qtyIndent = qtyToken === '' ? 0 : qtyToken.length + 1;
+    // A qty token that leaves no printable columns beside it gets its own
+    // line rather than pushing the name off the paper edge.
+    const qtyOwnLine = qtyToken !== '' && qtyIndent >= rowWidth;
+    const indent = qtyOwnLine ? 0 : qtyIndent;
+    const bodyWidth = Math.max(1, rowWidth - indent);
     if (qtyToken !== '') {
       // Quantity token: boldest thing on the ticket. `bold` (not
       // double_height) keeps the qty and the name at the same glyph
       // height — one ESC/POS line mixing GS ! sizes has a
       // printer-dependent baseline, which lifted the qty above the name.
       enc.setEmphasis('bold');
-      enc.text(`${qtyToken} `);
+      enc.text(qtyOwnLine ? qtyToken : `${qtyToken} `);
+      if (qtyOwnLine) enc.newline();
     }
     const nameLines = wrapText(text, bodyWidth);
     if (nameLines.length === 1 && nameLines[0] === '') {
-      enc.newline(); // empty-after-sanitize name: terminate the pending qty line
+      // Empty-after-sanitize name: terminate the pending qty line (already
+      // terminated when the qty token got its own line).
+      if (!qtyOwnLine) enc.newline();
     }
     nameLines.forEach((nameLine, i) => {
       if (nameLine === '') return;
@@ -59,7 +70,7 @@ export function renderKitchen(doc: DocV1, ctx: RenderContext): void {
       // indent would be dropped.
       for (const noteLine of wrapText(
         `* ${sanitizeText(line.note).text}`,
-        Math.max(8, width - 2),
+        Math.max(1, width - 2),
       )) {
         writeText(ctx, `  ${noteLine}`, 'left', 'bold');
       }
@@ -69,7 +80,7 @@ export function renderKitchen(doc: DocV1, ctx: RenderContext): void {
   if (doc.footer.text_lines.length > 0) {
     separator(ctx);
     for (const footer of doc.footer.text_lines) {
-      writeText(ctx, sanitizeText(footer).text, 'center', 'none');
+      writeWrapped(ctx, sanitizeText(footer).text, 'none', 'center');
     }
   }
   if (doc.footer.qr_data !== undefined) ctx.summary.warnings.push('qr_skipped_kitchen');

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatMinorUnits, formatQty, splitTwoColumns, wrapText } from '../src/main/render/layout';
+import {
+  columnsForEmphasis,
+  formatMinorUnits,
+  formatQty,
+  itemRowLines,
+  splitTwoColumns,
+  wrapText,
+} from '../src/main/render/layout';
 
 describe('wrapText', () => {
   it('wraps greedily on spaces within the width', () => {
@@ -35,6 +42,42 @@ describe('splitTwoColumns', () => {
     const lines = splitTwoColumns('Item', '1,234,567.89', 12);
     expect(lines.join(' ')).toContain('Item');
     expect(lines.every((l) => l.length <= 12)).toBe(true);
+  });
+});
+
+describe('columnsForEmphasis', () => {
+  it('halves the printable columns under double-width emphasis', () => {
+    expect(columnsForEmphasis('none', 48)).toBe(48);
+    expect(columnsForEmphasis('bold', 48)).toBe(48);
+    expect(columnsForEmphasis('double_height', 48)).toBe(48);
+    expect(columnsForEmphasis('reverse', 48)).toBe(48);
+    expect(columnsForEmphasis('double_width', 48)).toBe(24);
+    expect(columnsForEmphasis('double', 32)).toBe(16);
+  });
+});
+
+describe('itemRowLines', () => {
+  it('keeps the name beside the amount and right-aligns it', () => {
+    const lines = itemRowLines('2 x ', 'Margherita Pizza With Extra Cheese', '500.00', 20);
+    expect(lines.every((l) => l.length <= 20)).toBe(true);
+    expect(lines[0]?.trimEnd().endsWith('500.00')).toBe(true);
+    expect(lines.join(' ')).toContain('Margherita');
+    expect(lines.join(' ')).toContain('Cheese');
+  });
+  it('stacks the amount on its own line when the name budget is too small', () => {
+    const lines = itemRowLines('12 x ', 'Feast', '15,000.00', 16);
+    expect(lines.every((l) => l.length <= 16)).toBe(true);
+    expect(lines.some((l) => l.includes('Feast'))).toBe(true);
+    expect(lines.at(-1)?.trim()).toBe('15,000.00');
+  });
+  it('wraps an amount wider than the paper instead of clipping it', () => {
+    const lines = itemRowLines('1 x ', 'Item', '9,007,199,254,740,991.00', 16);
+    expect(lines.every((l) => l.length <= 16)).toBe(true);
+    expect(lines.map((l) => l.trim()).join('')).toContain('9,007,199,254,740,991.00');
+  });
+  it('renders an amount-only row when the name is empty', () => {
+    const lines = itemRowLines('2 x ', '', '24.00', 32);
+    expect(lines).toEqual(['2 x'.padEnd(27) + '24.00']);
   });
 });
 

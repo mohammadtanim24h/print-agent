@@ -1,7 +1,7 @@
 import type { Align, DocV1, Emphasis } from './doc';
 import type { EscposEncoder } from './encoder';
 import { RenderError } from './errors';
-import { splitTwoColumns, wrapText } from './layout';
+import { columnsForEmphasis, splitTwoColumns, wrapText } from './layout';
 import type { RenderProfile } from './profile';
 import { isAsciiPrintable, sanitizeText } from './sanitize';
 
@@ -71,22 +71,31 @@ export function createContext(
  * codepage-encoded text only; anything outside the printable-ASCII set of
  * the active codepage fails rendering with `text_not_encodable` — it is
  * never sent as raw UTF-8 (mojibake).
+ *
+ * Width guard: a string wider than the printable columns (double-width
+ * emphasis halves them) is wrapped instead of being clipped at the paper
+ * edge. Templates wrap explicitly where a field needs a specific budget; this
+ * is the defense-in-depth guarantee that no emitted line can ever overflow.
  */
 export function writeText(ctx: RenderContext, s: string, align: Align, emphasis: Emphasis): void {
   if (s === '') return;
+  const width = columnsForEmphasis(emphasis, ctx.profile.charsPerLine);
+  const lines = s.length > width ? wrapText(s, width) : [s];
+  if (!lines.every(isAsciiPrintable)) {
+    throw new RenderError(
+      'text_not_encodable',
+      `text is not printable in codepage ${ctx.profile.codepage}`,
+      s.slice(0, 32),
+    );
+  }
   ctx.enc.setAlign(align);
   ctx.enc.setEmphasis(emphasis);
-  if (isAsciiPrintable(s)) {
-    ctx.enc.text(s);
+  for (const line of lines) {
+    if (line === '') continue;
+    ctx.enc.text(line);
     ctx.enc.newline(); // writeText owns line layout — every text line is terminated
     ctx.summary.textLines += 1;
-    return;
   }
-  throw new RenderError(
-    'text_not_encodable',
-    `text is not printable in codepage ${ctx.profile.codepage}`,
-    s.slice(0, 32),
-  );
 }
 
 export function writeWrapped(
@@ -95,7 +104,7 @@ export function writeWrapped(
   emphasis: Emphasis,
   align: Align = 'left',
 ): void {
-  for (const line of wrapText(s, ctx.profile.charsPerLine)) {
+  for (const line of wrapText(s, columnsForEmphasis(emphasis, ctx.profile.charsPerLine))) {
     writeText(ctx, line, align, emphasis);
   }
 }

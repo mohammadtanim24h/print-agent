@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPHASIS } from '../src/main/render/doc';
 import { MAX_OUTPUT_BYTES, renderDoc } from '../src/main/render/render';
-import { decodeEscpos } from './helpers/escpos-decode';
+import { decodeEscpos, decodeLineWidths } from './helpers/escpos-decode';
 import { makeDoc, makeRenderProfile } from './helpers/render';
 
 /** Deterministic PRNG (mulberry32) — a fuzz run is reproducible from its seed. */
@@ -102,6 +102,11 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
         continue;
       }
       expect(result.bytes.byteLength, where).toBeLessThanOrEqual(MAX_OUTPUT_BYTES);
+      // No rendered line may exceed the printable columns of the paper — this
+      // is the "nothing is clipped" guarantee (double-width lines count 2).
+      expect(Math.max(...decodeLineWidths(result.bytes)), where).toBeLessThanOrEqual(
+        profile.charsPerLine,
+      );
       // Decoded stream must contain no raw C0/DEL bytes: whatever the fuzzer
       // put into strings, the sanitizer kept it out of the stream. (0x0a is
       // the one intentional exception and decodes as an `lf` event, so any
@@ -130,6 +135,9 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
         continue;
       }
       expect(result.bytes.byteLength, where).toBeLessThanOrEqual(MAX_OUTPUT_BYTES);
+      expect(Math.max(...decodeLineWidths(result.bytes)), where).toBeLessThanOrEqual(
+        profile.charsPerLine,
+      );
       for (const event of decodeEscpos(result.bytes)) {
         if (event.kind === 'text') {
           expect(event.text, where).not.toMatch(/<0x(0[0-9a-f]|1[0-9a-f]|7f)>/);
@@ -152,6 +160,9 @@ describe('renderer fuzz corpus (deterministic seeds)', () => {
         continue;
       }
       expect(result.bytes.byteLength, where).toBeLessThanOrEqual(MAX_OUTPUT_BYTES);
+      expect(Math.max(...decodeLineWidths(result.bytes)), where).toBeLessThanOrEqual(
+        profile.charsPerLine,
+      );
       for (const event of decodeEscpos(result.bytes)) {
         if (event.kind === 'text') {
           expect(event.text, where).not.toMatch(/<0x(0[0-9a-f]|1[0-9a-f]|7f)>/);

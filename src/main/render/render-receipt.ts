@@ -9,7 +9,7 @@ import {
   type RenderContext,
 } from './context';
 import type { DocV1 } from './doc';
-import { formatMinorUnits, formatQty, wrapText } from './layout';
+import { columnsForEmphasis, formatMinorUnits, formatQty, itemRowLines, wrapText } from './layout';
 import { sanitizeText } from './sanitize';
 
 /**
@@ -61,23 +61,19 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     ...priceable.map((l) => formatMinorUnits(lineTotal(l.qty, l.unit_price)).length),
   );
   const itemIndent = numWidth + 3; // qty number column + " x " separator
-  const nameWidth = Math.max(8, ctx.profile.charsPerLine - itemIndent - amountWidth - 2);
 
   enc.setAlign('center');
-  for (const line of wrapText(
-    sanitizeText(doc.header.restaurant_name).text,
-    ctx.profile.charsPerLine,
-  )) {
-    writeText(ctx, line, 'center', 'double_height');
-  }
+  // Every header field wraps: a long restaurant name, address, phone or tax
+  // id must never be clipped at the paper edge (58mm = 32 columns).
+  writeWrapped(ctx, sanitizeText(doc.header.restaurant_name).text, 'double_height', 'center');
   for (const address of doc.header.address_lines) {
-    writeText(ctx, sanitizeText(address).text, 'center', 'none');
+    writeWrapped(ctx, sanitizeText(address).text, 'none', 'center');
   }
   if (doc.header.phone !== undefined) {
-    writeText(ctx, `Tel: ${sanitizeText(doc.header.phone).text}`, 'center', 'none');
+    writeWrapped(ctx, `Tel: ${sanitizeText(doc.header.phone).text}`, 'none', 'center');
   }
   if (doc.header.tax_id !== undefined) {
-    writeText(ctx, `Tax ID: ${sanitizeText(doc.header.tax_id).text}`, 'center', 'none');
+    writeWrapped(ctx, `Tax ID: ${sanitizeText(doc.header.tax_id).text}`, 'none', 'center');
   }
   if (doc.header.logo_asset_id !== undefined) {
     ctx.summary.warnings.push('logo_skipped_no_asset_store'); // asset pipeline deferred (R-VAL-9)
@@ -85,14 +81,14 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
   separator(ctx);
 
   enc.setAlign('left');
-  writeText(ctx, `Order: ${sanitizeText(doc.meta.order_ref).text}`, 'left', 'bold');
+  writeWrapped(ctx, `Order: ${sanitizeText(doc.meta.order_ref).text}`, 'bold', 'left');
   if (doc.meta.table !== undefined)
-    writeText(ctx, `Table: ${sanitizeText(doc.meta.table).text}`, 'left', 'none');
+    writeWrapped(ctx, `Table: ${sanitizeText(doc.meta.table).text}`, 'none', 'left');
   if (doc.meta.server_name !== undefined)
-    writeText(ctx, `Server: ${sanitizeText(doc.meta.server_name).text}`, 'left', 'none');
+    writeWrapped(ctx, `Server: ${sanitizeText(doc.meta.server_name).text}`, 'none', 'left');
   // Server-preformatted order time (REQUIRED) rendered verbatim — the
   // server owns the timezone; no device-clock conversion.
-  writeText(ctx, sanitizeText(doc.meta.order_time).text, 'left', 'none');
+  writeWrapped(ctx, sanitizeText(doc.meta.order_time).text, 'none', 'left');
   separator(ctx);
 
   if (priceable.length > 0) {
@@ -101,11 +97,19 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     const headerRight =
       currency !== undefined ? `AMOUNT(${sanitizeText(currency).text})` : 'AMOUNT';
     const headerLeft = `QTY${' '.repeat(numWidth)}ITEM`;
-    const headerPad = Math.max(
-      headerLeft.length + 2,
-      ctx.profile.charsPerLine - headerRight.length,
-    );
-    writeText(ctx, `${headerLeft.padEnd(headerPad)}${headerRight}`, 'left', 'bold');
+    if (headerLeft.length + 2 + headerRight.length <= ctx.profile.charsPerLine) {
+      writeText(
+        ctx,
+        `${headerLeft.padEnd(ctx.profile.charsPerLine - headerRight.length)}${headerRight}`,
+        'left',
+        'bold',
+      );
+    } else {
+      // Narrow paper or a long currency code: stack the labels instead of
+      // letting the amount header run off the edge.
+      writeText(ctx, headerLeft, 'left', 'bold');
+      writeText(ctx, headerRight.padStart(ctx.profile.charsPerLine), 'left', 'bold');
+    }
   }
 
   for (const line of doc.lines) {
@@ -116,34 +120,18 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
       const qtyPrefix =
         line.qty !== undefined ? `${formatQty(line.qty).padStart(numWidth)} x ` : '';
       const amount = formatMinorUnits(lineTotal(line.qty, line.unit_price)).padStart(amountWidth);
-      const nameLines = wrapText(text, nameWidth);
-      if (nameLines.length === 1 && nameLines[0] === '') {
-        writeText(
-          ctx,
-          `${qtyPrefix.padEnd(ctx.profile.charsPerLine - amount.length)}${amount}`,
-          'left',
-          line.emphasis,
-        ); // empty-after-sanitize name: amount-only row
-      } else {
-        nameLines.forEach((nameLine, i) => {
-          if (i === 0) {
-            writeText(
-              ctx,
-              `${(qtyPrefix + nameLine).padEnd(ctx.profile.charsPerLine - amount.length)}${amount}`,
-              'left',
-              line.emphasis,
-            );
-          } else {
-            writeText(ctx, `${' '.repeat(itemIndent)}${nameLine}`, 'left', line.emphasis);
-          }
-        });
+      // Double-width emphasis halves the printable columns; budget the row
+      // against what actually fits on the paper.
+      const rowWidth = columnsForEmphasis(line.emphasis, ctx.profile.charsPerLine);
+      for (const rowLine of itemRowLines(qtyPrefix, text, amount, rowWidth)) {
+        writeText(ctx, rowLine, 'left', line.emphasis);
       }
       // Multi-qty rows print the unit price under the name: the amount
       // column stays the reconcilable extended price. Indent after wrapping
       // (wrapText drops a pre-pended indent on the first wrap segment).
       if ((line.qty ?? 1) > 1) {
         const unit = `@ ${formatMinorUnits(line.unit_price)} each`;
-        for (const unitLine of wrapText(unit, Math.max(8, ctx.profile.charsPerLine - itemIndent))) {
+        for (const unitLine of wrapText(unit, Math.max(1, rowWidth - itemIndent))) {
           writeText(ctx, `${' '.repeat(itemIndent)}${unitLine}`, 'left', 'none');
         }
       }
@@ -154,7 +142,10 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     if (line.note !== undefined) {
       // Wrap at width-2 first, then indent: wrapText splits on spaces, so a
       // pre-pended indent would be dropped on the first wrap segment.
-      for (const noteLine of wrapText(sanitizeText(line.note).text, ctx.profile.charsPerLine - 2)) {
+      for (const noteLine of wrapText(
+        sanitizeText(line.note).text,
+        Math.max(1, ctx.profile.charsPerLine - 2),
+      )) {
         writeText(ctx, `  ${noteLine}`, 'left', 'none');
       }
     }
@@ -194,7 +185,7 @@ export function renderReceipt(doc: DocV1, ctx: RenderContext): void {
     separator(ctx);
     enc.setAlign('center');
     for (const footer of doc.footer.text_lines) {
-      writeText(ctx, sanitizeText(footer).text, 'center', 'none');
+      writeWrapped(ctx, sanitizeText(footer).text, 'none', 'center');
     }
   }
   writeQr(ctx, doc.footer.qr_data);

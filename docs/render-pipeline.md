@@ -18,7 +18,7 @@ shared kitchen/bar/station ticket layout. No timers, no network, no ambient stat
 | `src/main/render/doc.ts` | Doc model v1 zod schemas (strict, UTF-8 **byte** caps), `DOC_TYPES`, `PAYLOAD_MAX_BYTES` (32 KiB) |
 | `src/main/render/errors.ts` | `RenderError` + `RenderErrorCode` (stable machine codes: `invalid_doc`, `payload_too_large`, `unsupported_doc_type`, `text_not_encodable`, `render_failed`) |
 | `src/main/render/sanitize.ts` | Control-char stripping (0x00–0x1F, 0x7F — threat-model T2), `isAsciiPrintable` |
-| `src/main/render/layout.ts` | `wrapText`, `splitTwoColumns`, `formatQty`, `formatMinorUnits` |
+| `src/main/render/layout.ts` | `wrapText`, `columnsForEmphasis`, `splitTwoColumns`, `itemRowLines`, `formatQty`, `formatMinorUnits` |
 | `src/main/render/profile.ts` | `RenderProfile` (renderer-local view: paper width, dots, chars/line, codepage, capabilities), `DEFAULT_80MM_PROFILE`, `renderProfileFromPrinterConfig` |
 | `src/main/render/encoder.ts` | `EscposEncoder` interface + `ThermalPrinterEncoder` adapter — the ESC/POS boundary (see §4) |
 | `src/main/render/context.ts` | `RenderSummary`, `RenderWarning`, `RenderContext`, shared writers (`writeText`, `writeWrapped`, `writeTwoColumns`, `separator`, `applyCut`, `writeQr`, `writeBarcode`) |
@@ -32,14 +32,25 @@ shared kitchen/bar/station ticket layout. No timers, no network, no ambient stat
 
 ## 3. Encodability policy (normative)
 
-`writeText` is the single text sink of both templates and emits **exactly one physical
-text line** per call:
+`writeText` is the single text sink of both templates and emits **one physical text line
+per wrapped segment**:
 
 1. The string is sanitized (0x00–0x1F and 0x7F stripped) at the encoder boundary —
    defense in depth on top of the doc-model validation (threat T2).
 2. If the string is printable ASCII (`0x20–0x7E`): text bytes + `LF` (the writer owns
    line termination).
 3. Otherwise: rendering fails with `RenderError('text_not_encodable')`.
+
+**Width safety (normative):** no emitted line may exceed the printable columns of the
+paper. Every text field — header name/address/Tel/Tax ID, order meta, item rows, notes,
+totals, payments and footer — is wrapped by the templates, and `writeText` re-wraps as
+a defense-in-depth guarantee if a caller ever hands it a wider string. Double-width
+emphasis (`double`, `double_width`) halves the printable columns for that line
+(`columnsForEmphasis`), so a line that fits by character count can still overflow the
+paper — wrapping always budgets against the halved count. Priced item rows switch to
+a stacked layout (amount on its own right-aligned line) rather than clipping when the
+amount column leaves too little room for the name (`itemRowLines`); the item-table and
+amount headers stack the same way on narrow paper. Text is never truncated to fit.
 
 **Raw UTF-8 is never sent as text.** On the dominant fleet (CP437/CP850 hardware) it
 would print as mojibake. Non-ASCII text (bn/ja/ar-SA) is not encodable in the shipped
@@ -129,7 +140,7 @@ Warnings are a closed string-literal union — eight tokens:
 | --- | --- |
 | Unit | Byte-level assertions (init prefix, style transitions, cut bytes) and decoded-stream assertions per test file: schema, sanitize, layout, profile, encoder, core, receipt, kitchen |
 | Decoding | In-house ESC/POS decoder for the exact subset this renderer emits (`tests/helpers/escpos-decode.ts`), plus `decodeLines` for physical-line assertions — unknown bytes surface as `<0xNN>` text events so sanitization gaps are visible |
-| Fuzz | `tests/render-fuzz.test.ts` — 640 deterministic cases (mulberry32, seed 42042): 400 dispatched as `customer_receipt`, 120 as `kitchen_ticket`, 120 as a no-fallback repeat; command injection, oversize strings, unicode/zero-width/bidi input. Asserts `renderDoc` never throws, never emits injected control bytes, and stays under the 256 KiB output cap |
+| Fuzz | `tests/render-fuzz.test.ts` — 640 deterministic cases (mulberry32, seed 42042): 400 dispatched as `customer_receipt`, 120 as `kitchen_ticket`, 120 as a no-fallback repeat; command injection, oversize strings, unicode/zero-width/bidi input. Asserts `renderDoc` never throws, never emits injected control bytes, stays under the 256 KiB output cap, and renders no physical line wider than `charsPerLine` (double-width lines counted at two columns per glyph — the "nothing is clipped" guarantee) |
 | Integration | `tests/render-virtual-printer.test.ts` — end-to-end receipt through a virtual TCP printer bound to ephemeral `127.0.0.1:0` (`tests/helpers/virtual-printer.ts`), byte-for-byte and semantic assertions on what the socket received |
 | CI-optional | `escpos-emulator` (TCP :9100 + REST decoded-output assertions, `docs/printer-compatibility.md` §5) can be layered on in CI later; the in-house mock keeps `pnpm test` hermetic |
 

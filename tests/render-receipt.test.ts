@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderDoc } from '../src/main/render/render';
-import { decodeEscpos } from './helpers/escpos-decode';
+import { decodeEscpos, decodeLineWidths, decodeLines } from './helpers/escpos-decode';
 import { makeDoc, makeRenderProfile } from './helpers/render';
 
 function texts(bytes: Uint8Array): string[] {
@@ -454,5 +454,214 @@ describe('customer receipt template', () => {
       doubleWidth: false,
       doubleHeight: true,
     });
+  });
+});
+
+describe('receipt width safety (nothing is clipped at the paper edge)', () => {
+  const narrow = () =>
+    makeRenderProfile({ paperWidthMm: 58, printableDots: 384, charsPerLine: 32 });
+
+  it('wraps a long restaurant address instead of clipping it', () => {
+    // Regression: address_lines used to be written verbatim, so a 58mm
+    // printer clipped the tail of the address at the paper edge.
+    const address = '12/A Very Long Street Name, Level 4, Dhaka 1212';
+    const doc = makeDoc({
+      header: { restaurant_name: 'Test Cafe', address_lines: [address] },
+    });
+    const r = renderDoc('customer_receipt', doc, narrow());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lines = decodeLines(r.bytes);
+    // Every word survives — it is wrapped, not truncated.
+    for (const word of address.split(' ')) {
+      expect(lines.some((l) => l.includes(word))).toBe(true);
+    }
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(32);
+  });
+
+  it('wraps long tax id, meta and footer fields on 58mm paper', () => {
+    const doc = makeDoc({
+      header: {
+        restaurant_name: 'Test Cafe',
+        address_lines: [],
+        phone: '+880 1712-345678 ext 90',
+        tax_id: 'TIN-1234567890123456789012345',
+      },
+      meta: {
+        title: 'RECEIPT',
+        order_ref: 'ORD-2026-10-22-000184',
+        created_at: '2026-10-22T10:00:00.000Z',
+        order_time: 'Wednesday, 22 October 2026, 4:00 PM (GMT+6, Dhaka)',
+        table: 'T9 window seat',
+        server_name: 'Mohammad Tanim Hossain Ahmed',
+      },
+      footer: {
+        text_lines: ['Thank you for dining with us! Please keep this receipt for your records.'],
+      },
+    });
+    const r = renderDoc('customer_receipt', doc, narrow());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lines = decodeLines(r.bytes);
+    const t = lines.join('\n');
+    for (const token of [
+      'ext',
+      '90',
+      'TIN-1234',
+      'ORD-2026-10-22-000184',
+      'GMT+6,',
+      'Dhaka)',
+      'window',
+      'seat',
+      'Ahmed',
+      'records.',
+    ]) {
+      expect(t).toContain(token);
+    }
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(32);
+  });
+
+  it('keeps every line of a maximal receipt inside the printable columns', () => {
+    const doc = makeDoc({
+      header: {
+        restaurant_name: 'The Extremely Long Bangladeshi Restaurant Name Company Limited',
+        address_lines: [
+          'House 12/A, Road 7, Gulshan-2, Dhaka 1212',
+          'Level 4, Grand Shopping Complex, Dhaka',
+        ],
+        phone: '+880 1712-345678',
+        tax_id: 'TIN-1234567890123456789012345',
+      },
+      meta: {
+        title: 'RECEIPT',
+        order_ref: 'ORD-2026-10-22-000184',
+        created_at: '2026-10-22T10:00:00.000Z',
+        order_time: 'Wednesday, 22 October 2026, 4:00 PM (GMT+6, Dhaka)',
+        table: 'T9 window seat',
+        server_name: 'Mohammad Tanim Hossain Ahmed',
+      },
+      lines: [
+        {
+          text: 'Iced Caramel Macchiato With Extra Shot And Oat Milk',
+          qty: 12,
+          unit_price: 65000,
+          note: 'extra hot, no sugar, oat milk, double shot, separate cups',
+          emphasis: 'none',
+          align: 'left',
+        },
+        { text: 'Sparkling Water', qty: 1, unit_price: 300, emphasis: 'bold', align: 'left' },
+        { text: 'Nothing Else', emphasis: 'none', align: 'center' },
+      ],
+      totals: [
+        {
+          label: 'SUBTOTAL INCLUDING VAT AND SERVICE CHARGE',
+          amount_minor: 780300,
+          emphasis: 'none',
+        },
+        { label: 'TOTAL', amount_minor: 780300, currency: 'BDT', emphasis: 'bold' },
+      ],
+      payments: [{ method: 'CASH ON DELIVERY', amount_minor: 1000000, change_minor: 219700 }],
+      footer: {
+        text_lines: ['Thank you for dining with us! Please keep this receipt for your records.'],
+      },
+    });
+    for (const charsPerLine of [16, 32, 48]) {
+      const profile = makeRenderProfile({
+        paperWidthMm: charsPerLine === 48 ? 80 : 58,
+        printableDots: charsPerLine === 48 ? 576 : 384,
+        charsPerLine,
+      });
+      const r = renderDoc('customer_receipt', doc, profile);
+      expect(
+        r.ok,
+        r.ok ? `profile ${String(charsPerLine)}` : `${r.error.code}: ${r.error.message}`,
+      ).toBe(true);
+      if (!r.ok) continue;
+      const widths = decodeLineWidths(r.bytes);
+      expect(Math.max(...widths), `profile ${String(charsPerLine)}`).toBeLessThanOrEqual(
+        charsPerLine,
+      );
+      // All content still printed somewhere — wrapping never drops text.
+      const t = decodeLines(r.bytes).join('\n');
+      for (const token of ['Company', 'Limited', 'Dhaka', '1212', 'TIN-1234', 'GMT+6,', 'Ahmed']) {
+        expect(t, `profile ${String(charsPerLine)}`).toContain(token);
+      }
+      expect(t).toContain('separate');
+      expect(t).toContain('CASH');
+      expect(t).toContain('DELIV');
+      expect(t).toContain('records.');
+    }
+  });
+
+  it('prints a server-wrapped long address intact on 80mm paper', () => {
+    // The API payload builder splits a 150-char restaurant address into
+    // <=48-byte lines (address_lines, contract §2). The renderer must print
+    // each of them whole and in order — the pre-fix bug was upstream, and
+    // this pins the receiving end of the same address.
+    const addressLines = [
+      'Prince Bazar Building, Sultan Mansion, (7th',
+      'Floor) Holding. 3, Begum Rokeya Avenue, Pallabi',
+      'Bus Stand Mirpur 12 (Metro Rail 170 No. Pillar,',
+      'Dhaka 1216',
+    ];
+    const doc = makeDoc({
+      header: {
+        restaurant_name: 'The Cafe Rio Ltd. (Mirpur Branch)',
+        address_lines: addressLines,
+      },
+    });
+    const profile = makeRenderProfile({
+      paperWidthMm: 80,
+      printableDots: 576,
+      charsPerLine: 48,
+    });
+    const r = renderDoc('customer_receipt', doc, profile);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lines = decodeLines(r.bytes).map((l) => l.trim());
+    for (const addressLine of addressLines) {
+      expect(lines, addressLine).toContain(addressLine);
+    }
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(48);
+  });
+
+  it('budgets double-width item rows against the halved column count', () => {
+    const doc = makeDoc({
+      lines: [
+        {
+          text: 'Iced Caramel Macchiato With Extra Shot And Oat Milk',
+          qty: 1,
+          unit_price: 650,
+          emphasis: 'double_width',
+          align: 'left',
+        },
+      ],
+    });
+    for (const charsPerLine of [16, 32, 48]) {
+      const profile = makeRenderProfile({ charsPerLine });
+      const r = renderDoc('customer_receipt', doc, profile);
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(charsPerLine);
+    }
+  });
+
+  it('stacks the item-table header labels when they cannot share a line', () => {
+    const doc = makeDoc({
+      lines: [{ text: 'Tea', qty: 1, unit_price: 300, emphasis: 'none', align: 'left' }],
+      totals: [{ label: 'TOTAL', amount_minor: 300, currency: 'BDT', emphasis: 'bold' }],
+    });
+    const profile = makeRenderProfile({
+      paperWidthMm: 58,
+      printableDots: 384,
+      charsPerLine: 16,
+    });
+    const r = renderDoc('customer_receipt', doc, profile);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const lines = decodeLines(r.bytes);
+    expect(lines).toContain('QTY ITEM');
+    expect(lines.some((l) => l.trim() === 'AMOUNT(BDT)')).toBe(true);
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(16);
   });
 });

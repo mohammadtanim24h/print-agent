@@ -177,3 +177,25 @@ export function decodeLines(bytes: Uint8Array): string[] {
   if (current !== '') lines.push(current);
   return lines;
 }
+
+/**
+ * Printed width of each physical line in PRINTER COLUMNS: text under GS !
+ * double-width occupies two columns per character. This is what the paper
+ * sees — `decodeLines().length` is only the character count, so a
+ * double-width line can fit the char count yet still overflow the paper.
+ */
+export function decodeLineWidths(bytes: Uint8Array): number[] {
+  const widths: number[] = [];
+  let doubleWidth = false;
+  let current = 0;
+  for (const event of decodeEscpos(bytes)) {
+    if (event.kind === 'size') doubleWidth = event.doubleWidth;
+    else if (event.kind === 'text') current += event.text.length * (doubleWidth ? 2 : 1);
+    else if (event.kind === 'lf') {
+      widths.push(current);
+      current = 0;
+    }
+  }
+  if (current !== 0) widths.push(current);
+  return widths;
+}
