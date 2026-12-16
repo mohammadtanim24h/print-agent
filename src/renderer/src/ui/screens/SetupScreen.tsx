@@ -193,7 +193,7 @@ export function SetupScreen(props: {
                   setCode(formatCode(e.target.value));
                   setFailure(null);
                 }}
-                placeholder="e.g. 7QJ2K9XD"
+                placeholder="7QJ2K9XD"
                 inputMode="text"
                 autoComplete="off"
                 spellCheck={false}
@@ -204,7 +204,7 @@ export function SetupScreen(props: {
             </label>
             <button
               type="submit"
-              className="btn btn-primary"
+              className="btn btn-primary btn-lg"
               disabled={pairing || code.length !== CODE_LENGTH}
             >
               {pairing ? 'Pairing…' : 'Pair agent'}
