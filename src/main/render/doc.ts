@@ -30,12 +30,24 @@ export type Emphasis = (typeof EMPHASIS)[number];
 export type Align = (typeof ALIGN)[number];
 
 export const DocLineSchema = z.strictObject({
-  text: bytes(96),
+  // 320 bytes (raised 2026-12-20 from 96): the server emits an order note as
+  // one `ORDER NOTE: <note>` text line and the saved note can be up to 255
+  // ASCII chars (orders.note varchar(255)). The 12-byte prefix + 255 = 267 B,
+  // and a delta `WAS: <previous note>` line is 5 + 255 = 260 B — both fit.
+  // Names and other line chrome stay well under the old 96. The renderer
+  // wraps any text line to the printer's column count afterwards, so width is
+  // not a concern; the cap is only what keeps a legitimately saved note on
+  // the wire.
+  text: bytes(320),
   // Monetary integers are capped at 2^53-1: above that, JS numbers silently
   // lose the low-order cents.
   qty: z.number().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   unit_price: z.number().int().max(Number.MAX_SAFE_INTEGER).optional(), // integer minor units; negative = discount
-  note: bytes(64).optional(),
+  // 120 bytes (raised 2026-12-20 from 64): mirrors order_details.note
+  // varchar(120) / the API's max:120 item-note validation so a saved prep
+  // note reaches the kitchen ticket whole instead of being clamped on the
+  // wire. The renderer wraps it at paper width (indented, bold, `*` marker).
+  note: bytes(120).optional(),
   emphasis: z.enum(EMPHASIS).default('none'),
   align: z.enum(ALIGN).default('left'),
 });

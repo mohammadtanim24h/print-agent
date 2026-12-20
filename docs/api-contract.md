@@ -144,8 +144,8 @@ rejected, not ignored, within `data` payloads (envelope may gain additive fields
               "order_ref": "string<=24", "created_at": "rfc3339",
               "order_time": "string<=64",
               "server_name": "string<=32?", "table": "string<=16?" },
-  "lines": [ { "text": "string<=96", "qty": "number?", "unit_price": "integer-minor-units?",
-               "note": "string<=64?", "emphasis": "none|bold|double_height|double|reverse|double_width",
+  "lines": [ { "text": "string<=320", "qty": "number?", "unit_price": "integer-minor-units?",
+               "note": "string<=120?", "emphasis": "none|bold|double_height|double|reverse|double_width",
                "align": "left|center|right" } ],
                // 'double_width' (LINE-ONLY, additive 2026-12-03) = GS ! 0x10
                // (bit 4: double WIDTH at the SAME glyph height — baseline-safe
@@ -278,6 +278,26 @@ Raised byte caps (additive 2026-11-25): three byte caps were RAISED —
 > The strict agent schema rejects unknown keys and over-cap strings with
 > `rejected{code:"invalid_doc"}` — a newer server against older agents
 > rejects ALL prints at that deployment.
+
+Raised note caps (2026-12-20): the API saves order notes up to 255 ASCII
+chars (`orders.note` varchar(255), validation `max:255`) and item notes up to
+120 (`order_details.note` varchar(120), validation `max:120`), but the print
+wire clamped every saved note to the old caps — `line.text` 96 B (including
+the 12-byte `ORDER NOTE: ` prefix → only ~84 chars of note) and `line.note`
+64 B — so longer saved notes printed clipped. Two line caps are raised:
+`line.text` 96 → **320** bytes (prefix 12 + order note 255 = 267 B worst
+case; the delta `WAS: ` line is 5 + 255 = 260 B) and `line.note` 64 →
+**120** bytes. No new keys; every other cap is unchanged (names, chrome,
+totals labels, footer stay at the caps above). The server still clamps to
+these wire caps byte-safely as defense-in-depth, and the payload stays
+bounded by the 32 KiB hard limit.
+
+> **DEPLOY-ORDER (note-cap raise, 2026-12-20):** the matching agent release
+> (doc.ts `text` 320, `note` 120) must be installed on EVERY paired device
+> at a restaurant before a servepro-api build emits note lines over the old
+> 96/64-byte caps there. Pre-raise agents reject the whole document with
+> `rejected{code:"invalid_doc"}` (strict schema) — a newer server against
+> an older agent rejects ALL prints that carry a longer note.
 
 ## 3. Agent → server messages
 

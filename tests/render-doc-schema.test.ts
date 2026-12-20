@@ -79,13 +79,60 @@ describe('doc model v1 schema', () => {
     expect(DocV1Schema.safeParse(doc).success).toBe(false);
   });
 
-  it('enforces byte-length caps, not char counts (Bangla)', () => {
-    // 40 Bengali chars = 120 UTF-8 bytes > the 96-byte cap on line.text
-    const bangla = 'প্রিন্ট এজেন্ট টেস্ট লাইন বড় নাম';
-    const ok = makeDoc({ lines: [{ text: 'Bangla'.repeat(16) }] }); // 96 ASCII bytes — OK
-    expect(DocV1Schema.safeParse(ok).success).toBe(true);
-    const bad = makeDoc({ lines: [{ text: bangla.repeat(10) }] });
-    expect(DocV1Schema.safeParse(bad).success).toBe(false);
+  it('enforces byte-length caps, not char counts (multibyte)', () => {
+    // 'é' is 2 UTF-8 bytes: 160 chars = 320 bytes sits exactly at the
+    // line.text byte cap; 161 chars = 322 bytes is rejected. A char-count
+    // schema would have wrongly accepted the 161-char string.
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'é'.repeat(160) }] })).success).toBe(
+      true,
+    );
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'é'.repeat(161) }] })).success).toBe(
+      false,
+    );
+    // 3-byte glyphs ('€'): 40 chars = 120 bytes fits the line.note cap;
+    // 41 chars = 123 bytes is over.
+    expect(
+      DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'Coffee', note: '€'.repeat(40) }] })).success,
+    ).toBe(true);
+    expect(
+      DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'Coffee', note: '€'.repeat(41) }] })).success,
+    ).toBe(false);
+  });
+
+  it('accepts full saved notes on the wire: line.text 320 and line.note 120 bytes', () => {
+    // Regression (2026-12-20): the API saves order notes up to 255 ASCII
+    // chars (orders.note varchar(255)) and item notes up to 120
+    // (order_details.note varchar(120)), but the wire capped line.text at 96
+    // (12-byte `ORDER NOTE: ` prefix + only 84 chars of note) and line.note
+    // at 64 — so the builder clamped the tail and the paper lost it. The
+    // caps now fit everything the API can legitimately save.
+    const orderNote = 'N'.repeat(255);
+    const orderLine = `ORDER NOTE: ${orderNote}`; // 12 + 255 = 267 bytes
+    expect(Buffer.byteLength(orderLine, 'utf8')).toBe(267);
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: orderLine }] })).success).toBe(true);
+
+    // Delta previous-note line: "WAS: " + 255 = 260 bytes.
+    const wasLine = `WAS: ${orderNote}`;
+    expect(Buffer.byteLength(wasLine, 'utf8')).toBe(260);
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: wasLine }] })).success).toBe(true);
+
+    // line.text boundary: 320 ASCII bytes accepted, 321 rejected.
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: 't'.repeat(320) }] })).success).toBe(
+      true,
+    );
+    expect(DocV1Schema.safeParse(makeDoc({ lines: [{ text: 't'.repeat(321) }] })).success).toBe(
+      false,
+    );
+
+    // line.note: a 120-byte saved item note fits whole; 121 bytes rejected.
+    expect(
+      DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'Coffee', qty: 2, note: 'n'.repeat(120) }] }))
+        .success,
+    ).toBe(true);
+    expect(
+      DocV1Schema.safeParse(makeDoc({ lines: [{ text: 'Coffee', qty: 2, note: 'n'.repeat(121) }] }))
+        .success,
+    ).toBe(false);
   });
 
   it('rejects non-integer unit_price and negative qty', () => {

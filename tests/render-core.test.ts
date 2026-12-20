@@ -17,14 +17,13 @@ describe('renderDoc dispatch + guards', () => {
   });
 
   it('rejects payloads over 32 KiB with payload_too_large', () => {
-    // Text padded past the 96-byte schema limit on purpose: the size guard
+    // Text padded past the 320-byte schema limit on purpose: the size guard
     // must fire BEFORE zod validation, so the oversized raw payload reaches
-    // payload_too_large, not invalid_doc. (96-char lines serialize to only
-    // ~16 KiB total — arithmetically under the cap.)
+    // payload_too_large, not invalid_doc.
     const big = makeDoc({
       lines: Array.from({ length: 150 }, (_, i) => ({
         text: `Item number ${String(i)} with a reasonably long name for size padding`.padEnd(
-          320,
+          400,
           'x',
         ),
       })),

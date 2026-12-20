@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderDoc } from '../src/main/render/render';
-import { decodeEscpos, decodeLines } from './helpers/escpos-decode';
+import { decodeEscpos, decodeLines, decodeLineWidths } from './helpers/escpos-decode';
 import { makeDoc, makeRenderProfile } from './helpers/render';
 
 function texts(bytes: Uint8Array): string[] {
@@ -141,6 +141,44 @@ describe('kitchen ticket template', () => {
       .filter((e) => e.kind === 'bold')
       .at(-1);
     expect(boldBefore).toEqual({ kind: 'bold', on: true });
+  });
+
+  it('prints a full 255-char order note and 120-char item note without clipping', () => {
+    // Regression (2026-12-20): the API saves order notes up to 255 chars and
+    // item notes up to 120, but the wire capped line.text at 96 (ORDER NOTE
+    // prefix + only 84 chars) and line.note at 64, so the builder clamped the
+    // tail on paper. With the caps at 320/120 the renderer must print every
+    // saved character (wrapped to paper width, never clipped).
+    const spaced = (length: number, gap: number): string =>
+      Array.from({ length }, (_, i) =>
+        i % gap === gap - 1 ? ' ' : String.fromCharCode(97 + (i % 26)),
+      ).join('');
+    const orderNote = spaced(255, 10);
+    const itemNote = spaced(120, 8);
+    const doc = makeDoc({
+      lines: [
+        {
+          text: `ORDER NOTE: ${orderNote}`,
+          emphasis: 'bold',
+          align: 'left',
+        },
+        {
+          text: 'Coffee',
+          qty: 1,
+          note: itemNote,
+          emphasis: 'none',
+          align: 'left',
+        },
+      ],
+    });
+    const profile = makeRenderProfile({ charsPerLine: 42 });
+    const r = renderDoc('kitchen_ticket', doc, profile);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const flat = decodeLines(r.bytes).join('').replace(/ /g, '');
+    expect(flat).toContain(orderNote.replace(/ /g, ''));
+    expect(flat).toContain(itemNote.replace(/ /g, ''));
+    expect(Math.max(...decodeLineWidths(r.bytes))).toBeLessThanOrEqual(42);
   });
 
   it('bar/station tickets reuse the kitchen layout with the doc title', () => {

@@ -147,8 +147,8 @@ describe('engine intake', () => {
     // before the intake cap made the render-stage guard unreachable via intake.
     const payload = makeDoc({
       lines: Array.from({ length: 200 }, (_, i) => ({
-        text: `${String(i).padStart(3, '0')}-`.padEnd(96, 'x'),
-        note: 'n'.padEnd(64, 'y'),
+        text: `${String(i).padStart(3, '0')}-`.padEnd(320, 'x'),
+        note: 'n'.padEnd(120, 'y'),
         qty: 1,
         unit_price: 1,
       })),
