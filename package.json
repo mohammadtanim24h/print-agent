@@ -1,7 +1,7 @@
 {
   "name": "print-agent",
   "productName": "ServePro Print Agent",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "author": "Mohammad Tanim",
