@@ -89,9 +89,9 @@ the acceptance evidence required before ticking.
 - **Status:** all open — `docs/printer-compatibility.md` §6.
 - **What:** physical fleet pass/fail per item: R-VAL-1 codepage round-trip,
   R-VAL-2 cut variants, R-VAL-3 DLE EOT status, R-VAL-4 spooler RAW,
-  R-VAL-5 USB (v1.1 — may stay deferred), R-VAL-6 throughput burst,
-  R-VAL-7 autoreconnect, R-VAL-8 paper-out/cover-open mid-stream,
-  R-VAL-9 logo pipeline. Produce the per-model
+  R-VAL-6 throughput burst, R-VAL-7 autoreconnect,
+  R-VAL-8 paper-out/cover-open mid-stream,
+  R-VAL-9 logo pipeline. (R-VAL-5 direct USB is dropped — ADR-17.) Produce the per-model
   config preset catalog.
 - **Depends on:** A2 for R-VAL-4.
 - **Closes with:** results recorded in `printer-compatibility.md` §6 with
@@ -185,7 +185,7 @@ the acceptance evidence required before ticking.
 | Item | Reference | Note |
 | ---- | --------- | ---- |
 | `/diagnostics` log-bundle upload | api-contract §7 note 4 | Blocked on support tooling existing; additive endpoint later |
-| USB transport | ADR-4, R-VAL-5 | v1.1 scope |
+| Direct USB transport | ADR-4, ADR-17, R-VAL-5 | Dropped — USB printers use Windows spooler RAW (`spooler_raw`) with the vendor driver installed |
 | WSS proxy support | — | Polling fallback covers proxied networks; revisit on pilot feedback |
 | Reconnect/dial counters in diagnostics UI | — | Nice-to-have observability; no contract surface yet |
 | Concurrent-write hardening for `writeAtomic` | settings-fs.ts fixed `.tmp` path | Done (2026-10-30) — per-path write queue + unique tmp names + crash-orphan sweep + EPERM/EBUSY rename retry; evidence `tests/settings-fs.test.ts`, spec `docs/superpowers/specs/2026-10-30-writeatomic-hardening-design.md` |

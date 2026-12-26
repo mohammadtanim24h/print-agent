@@ -71,7 +71,8 @@ and drives 80mm ESC/POS thermal printers directly.
 - FR-10: Structured document payloads are rendered locally to ESC/POS byte streams.
   The server never sends raw printer bytes.
 - FR-11: Supported transports (configurable per printer): raw TCP 9100, Windows print
-  spooler (RAW datatype via a shared ESC/POS driver), USB (best-effort, v1.1).
+  spooler (RAW datatype via a shared ESC/POS driver; also the path for USB printers
+  with their Windows driver installed). Direct USB transport is not supported.
 - FR-12: Transports are pluggable behind a common `Transport` interface.
 - FR-13: Agent reports distinct statuses: `accepted`, `sent_to_printer`,
   `completed` (hand-off to printer/driver succeeded), `failed`, `ambiguous`

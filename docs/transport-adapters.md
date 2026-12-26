@@ -66,14 +66,14 @@ and `docs/superpowers/specs/2026-10-29-spooler-transport-design.md`.
   AsyncWorker migration is the follow-up) and enumeration failures surface
   under `write_failed` (a dedicated code would be a contract-visible change).
 
-## Adding a future transport adapter (`usb`)
+## Adding a future transport adapter
 
 Follow this checklist; do not fork the interface.
 
 1. **Implement `PrinterTransport`** in `src/main/transport/<kind>.ts`
    (`open`/`write`/`close`/`healthCheck`; `status?` only if the transport can
    actually answer it). Inject the OS handle factory (socket, printer handle,
-   USB device) the same way `SocketFactory` is injected — unit tests run
+   device handle) the same way `SocketFactory` is injected — unit tests run
    against fakes with no hardware.
 2. **Map OS errors to `TransportErrorCode`.** Keep the existing codes; add a
    new one only when no existing code fits — codes are contract-visible (logs,
@@ -86,12 +86,13 @@ Follow this checklist; do not fork the interface.
    kind at compile time.
 4. **Register it** in `createTransportRegistry`.
 5. **Gate hardware behavior** behind the matching R-VAL item until the
-   hardware-validation phase closes it (spooler RAW = R-VAL-4, USB =
-   R-VAL-5). No transport ships claims its validation phase hasn't closed.
+   hardware-validation phase closes it (spooler RAW = R-VAL-4). No transport
+   ships claims its validation phase hasn't closed.
 6. **Update docs in the same change:** `printer-compatibility.md` §3/§5 and
    this file.
 
 Transport-specific limits to respect:
 
-- **usb (v1.1):** not promised in v1 — no UI, ack, or doc may claim USB
-  support until that phase lands.
+- **USB printers:** direct USB transport is not supported (ADR-17). Register
+  the printer as `spooler_raw` with its Windows driver installed. No other
+  transport is currently planned.

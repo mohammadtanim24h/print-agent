@@ -22,7 +22,6 @@
 │  │      │                │        transport-registry         │    │
 │  │      │                │        ├─ tcp-raw (:9100)         │    │
 │  │      │                │        ├─ spooler-raw (Win32)     │    │
-│  │      │                │        ├─ usb (v1.1)              │    │
 │  │      │                │        └─ mock (tests)            │    │
 │  │      │                │                                   │    │
 │  │  pairing · config-sync · heartbeat · diagnostics          │    │
@@ -47,15 +46,15 @@ port on the cashier PC — not even on localhost — so nothing on the LAN can c
 
 | Concern                  | Choice                                                                                                                                                          | Alternative rejected / deferred                                                                                                              |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shell                    | Electron 45 (MIT) — Node 24 runtime, USB/serial access; chosen for Node APIs + local UI (ADR-14 dropped auto-update: cert cost + feed infra not justified, an unsigned updater is forbidden) | Tauri (WebView2 variance, weaker native-module story for usb/serial); plain Node service (no local UI)                                       |
+| Shell                    | Electron 45 (MIT) — Node 24 runtime, native-module + serial access; chosen for Node APIs + local UI (ADR-14 dropped auto-update: cert cost + feed infra not justified, an unsigned updater is forbidden) | Tauri (WebView2 variance, weaker native-module story for spooler/serial); plain Node service (no local UI)                                       |
 | ESC/POS generation       | `node-thermal-printer` 4.x (MIT, active Aug 2026) for byte generation                                                                                           | `escpos`* packages (abandoned ~2020, alphas only)                                                                                            |
-| Transports               | Own thin adapters: Node `net` (TCP 9100), custom Win32 spooler-RAW N-API shim (~100 lines, `OpenPrinter→StartDocPrinter("RAW")→WritePrinter`), `usb` 3.x (v1.1) | No maintained npm package wraps Win32 RAW spooler (verified); `pdf-to-printer` bundles GPLv3 SumatraPDF → **license-incompatible, rejected** |
+| Transports               | Own thin adapters: Node `net` (TCP 9100), custom Win32 spooler-RAW N-API shim (~100 lines, `OpenPrinter→StartDocPrinter("RAW")→WritePrinter`); USB printers use the spooler RAW path with their Windows driver (direct USB not supported, ADR-17) | No maintained npm package wraps Win32 RAW spooler (verified); direct USB dropped (R-VAL-5); `pdf-to-printer` bundles GPLv3 SumatraPDF → **license-incompatible, rejected** |
 | Local store              | `better-sqlite3` 13.x (MIT, N-API prebuilds — no electron-rebuild)                                                                                              | `sql.js` (WASM, slower, no true durability guarantees)                                                                                       |
 | Schema validation        | `zod` 4.x at every trust boundary (WS messages, IPC, config files)                                                                                              | Hand-rolled validators (error-prone)                                                                                                         |
 | Socket                   | `ws` 8.x (MIT) client in main process                                                                                                                           | Browser WebSocket in renderer (breaks isolation)                                                                                             |
 | Packaging/update         | `electron-builder` 26.x only — unsigned NSIS, manual distribution, no updater (ADR-14)                                                                          | `@electron/forge` (equivalent viable); `electron-updater` (ADR-12 — superseded: an unsigned updater is forbidden)                            |
 | Images (logo, R-VAL-9)   | deferred — no dependency chosen (the 2026 raster experiment was withdrawn, ADR-16)                                                                               | `sharp` (heavier native deps), `node-canvas` (build friction)                                                                                |
-| Virtual printer          | `escpos-emulator` (MIT, 2026): TCP :9100 + REST for assertions                                                                                                  | USB device emulation (not CI-feasible; optional Pi-Zero gadget for manual smoke tests)                                                       |
+| Virtual printer          | `escpos-emulator` (MIT, 2026): TCP :9100 + REST for assertions; file-port spooler capture                                      | Hardware-only QA is limited to real-printer validation (no direct-USB path)                                                                    |
 | Logging                  | `electron-log` (MIT) structured + rotation                                                                                                                      | —                                                                                                                                            |
 
 ## 3. Module boundaries (main process)
@@ -109,7 +108,8 @@ encodability policy, diagnostic summary contract).
   `offline`; silent/tardy answers report `unknown` (never offline). Feeds the
   heartbeat `printers[].health` (api-contract §3.2) and ack `printer_status`.
   spooler_raw printers always report `unknown` (one-way pipe).
-- `usb`: `usb` 3.x, claim printer-class interface (v1.1).
+- USB printers use `spooler-raw` with their Windows driver installed; direct
+  USB transport is not supported (ADR-17).
 - `mock`: in-memory buffer for unit tests; `escpos-emulator` serves as the integration
   virtual printer.
 
@@ -170,7 +170,8 @@ Event flow:
 - **Config (FR-16):** `config` events run the apply pipeline: runtime guard
   (`config_version` > `settings.appliedConfigVersion`) → persist to
   `cloud_config` → `mapCloudPrinters` (all-or-nothing §4→profile mapping;
-  tcp_raw + IP-literal hosts only) → `PrinterStore.replaceCloud` (locals
+  `tcp_raw` with IP-literal hosts and `spooler_raw`; any other kind rejects the
+  whole config) → `PrinterStore.replaceCloud` (locals
   preserved, stale cloud entries removed, id collision replaces) → marker
   update. Applies are serialized and wipe-safe (generation + identity gates;
   the wipe double-drains in-flight applies). Rejected configs are logged and
@@ -301,7 +302,7 @@ Server-side (Laravel) tables are out of scope here except `agents`, `printers`,
 | ---------------- | ---------------------------------- | -------------------------------------------------- |
 | Agent → SaaS     | `wss` :443 (persistent)            | Job push, acks, heartbeat, config push, revocation |
 | Agent → SaaS     | HTTPS REST (fallback + bulk)       | Poll jobs, ack batches, pairing, log upload        |
-| Agent → printers | outbound TCP :9100 / spooler / USB | Print streams                                      |
+| Agent → printers | outbound TCP :9100 / Windows spooler | Print streams                                      |
 | Renderer ↔ main  | Electron IPC only                  | UI state and commands                              |
 
 Nothing listens. Ever. (Enforced by a startup assertion test, AC-4.)
@@ -310,5 +311,5 @@ Nothing listens. Ever. (Enforced by a startup assertion test, AC-4.)
 
 Detailed list in `printer-compatibility.md` §6 — headline items: real-world ESC/POS
 dialect differences (codepages, cut/QR command variants), DLE EOT support heterogeneity,
-USB endpoint/claim quirks, spooler driver RAW passthrough behavior, print-speed timing
+spooler driver RAW passthrough behavior, print-speed timing
 assumptions for kitchen rush, and aut cutter noise/partial-cut behavior.

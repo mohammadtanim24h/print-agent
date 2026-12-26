@@ -34,7 +34,7 @@ thin wrapper so we can swap/patch dialect quirks without forking.
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
 | **TCP raw :9100** (primary)                              | Node `net`, outbound LAN                                                                                                                                        | Fire-and-forget; success = socket accepted + bytes flushed. **No application ack exists.** | v1                                                   |
 | **Windows spooler RAW** (fallback for USB-only printers) | Own N-API shim: `OpenPrinterW → StartDocPrinter(DATATYPE:"RAW") → WritePrinter → EndDocPrinter`; requires a vendor ESC/POS driver installed on a shared printer | Success = spooled by Windows. Driver may buffer (risk R4)                                  | shipped A2 — capture-tested; hardware open (R-VAL-4) |
-| USB direct                                               | `usb` 3.x, claim printer-class interface, BULK OUT                                                                                                              | Vendor endpoint quirks possible                                                            | v1.1                                                 |
+| USB direct                                               | Not supported (ADR-17) — use Windows spooler RAW above with the vendor driver installed                                                                         | —                                                                                          | **Dropped**                                          |
 | Mock / virtual                                           | In-memory buffer (unit) + `escpos-emulator` TCP :9100 (integration/CI)                                                                                          | Byte-exact assertion via REST                                                              | v1                                                   |
 
 Explicitly rejected: `webContents.print()` (Chromium rasterizes — no ESC/POS
@@ -64,7 +64,7 @@ rejected at render time (`text_not_encodable`) rather than printed as mojibake.
 | Package                                  | Role                          | License        | Maintenance verdict                                                                                                          |
 | ---------------------------------------- | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `node-thermal-printer` 4.6.1             | ESC/POS generation            | MIT            | Active (2026-08). No automated test suite upstream → our own contract tests mandatory                                        |
-| `usb` 3.2.1                              | USB transport (v1.1)          | MIT            | Active; N-API, no electron-rebuild                                                                                           |
+| `usb` 3.2.1                              | Not a dependency (direct USB dropped — ADR-17) | MIT            | Not used                                                                                                                     |
 | `serialport` 13                          | future kitchen display/serial | MIT            | Active; prebuilt                                                                                                             |
 | `escpos`, `escpos-usb`, `escpos-network` | —                             | MIT            | **Rejected: abandoned (alphas, ~2020)**                                                                                      |
 | `pdf-to-printer`                         | —                             | MIT wrapper    | **Rejected: bundles GPLv3 SumatraPDF binary — not commercially distributable**                                               |
@@ -96,8 +96,9 @@ updated whenever a dependency is added or bumped.
 4. **R-VAL-4 Spooler RAW end-to-end:** vendor driver install, datatype "RAW"
    passthrough byte-exactness, driver buffering/reprint-on-reboot behavior (duplicate
    risk T4), behavior under driver "pause printer".
-5. **R-VAL-5 USB (v1.1):** endpoint/claim quirks on Xprinter/Rongta; USB print + Linux
-   gadget board (Pi Zero) manual smoke test since USB cannot be CI-simulated.
+5. **R-VAL-5 USB (dropped — ADR-17):** direct USB transport is not supported. USB
+   printers are covered by R-VAL-4 through their Windows driver/spooler queue; no
+   USB hardware validation item remains.
 6. **R-VAL-6 Throughput & timing:** kitchen-rush burst (10 jobs in 5 s) — socket
    backpressure, print density/heat speed, retry timeout tuning.
 7. **R-VAL-7 Autoreconnect semantics:** power-cycle printer mid-job; socket close vs

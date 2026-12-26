@@ -86,7 +86,7 @@ postinstall malware).
 | `package-lock.json` committed; exact versions; CI `npm ci` only                                                                                            | No floating ranges                                               |
 | `ignore-scripts` in CI installs; `postinstall` reviewed for every new dep (N-API prebuilds preferred so no rebuild scripts needed)                         | Blocks the most common install-time payload                      |
 | `npm audit` + `osv-scanner` on SBOM (CycloneDX via `@cyclonedx/cyclonedx-npm`) in CI; release blocked on high/critical                                     |                                                                  |
-| Native modules limited to: `better-sqlite3` (prebuilt N-API), our own small spooler shim, optional `usb`/`serialport`                                      | Each is a known, small, auditable surface                        |
+| Native modules limited to: `better-sqlite3` (prebuilt N-API), our own small spooler shim, optional `serialport` (future)                             | Each is a known, small, auditable surface                        |
 | Renovate/Dependabot with manual review; no same-day auto-bump of runtime deps                                                                              |                                                                  |
 | License gate in CI: reject GPL/AGPL/SSPL into the distribution (script reads SBOM)                                                                         | Keeps commercial distribution clean (G6)                         |
 

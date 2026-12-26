@@ -442,7 +442,6 @@ stolen tokens; revocation is also enforced server-side on every REST call.
     "transport": { "kind": "tcp_raw", "host": "192.168.1.87", "port": 9100,
                    "connect_timeout_ms": 3000, "write_timeout_ms": 5000 },
                  // | { "kind": "spooler_raw", "windows_printer_name": "EPSON TM-T88" }
-                 // | { "kind": "usb", "vid": "04b8", "pid": "0202" }
     "station": "kitchen" | "bar" | "cashier" | "string<=24",
     "copies_default": 1,
     "codepage": "cp437" | "cp850" | "utf8_double_byte" | "string",
@@ -474,9 +473,11 @@ config_update manages only cloud-tagged entries (locally-added printers are
 never removed by the sync). v1 applies `tcp_raw` with IP-literal hosts only
 (no DNS surface) and `spooler_raw` (`windows_printer_name` ≤ 128 UTF-8 bytes,
 non-empty; the printer must be installed on the agent machine at print time —
-otherwise jobs fail with `printer_not_found`). A config containing a hostname,
-a host on the non-approved list (loopback/multicast), `usb` (v1.1) printer,
-a duplicate `printer_id`, or an empty
+otherwise jobs fail with `printer_not_found`). Direct `usb` transport is not
+supported; USB printers are configured as `spooler_raw` after installing the
+printer's Windows driver. A config containing a hostname,
+a host on the non-approved list (loopback/multicast), an unsupported transport
+kind, a duplicate `printer_id`, or an empty
 `name`/`windows_printer_name` is rejected whole (nothing applied). A
 `codepage` value is stored as sent but rendering supports
 cp437/cp850 (R-VAL-1).
